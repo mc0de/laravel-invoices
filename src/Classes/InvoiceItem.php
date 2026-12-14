@@ -2,6 +2,7 @@
 
 namespace Mc0de\Invoices\Classes;
 
+use Illuminate\Support\Traits\Conditionable;
 use Mc0de\Invoices\Exceptions\ConflictingAdjustmentException;
 use Mc0de\Invoices\Exceptions\InvalidInvoiceException;
 
@@ -10,6 +11,8 @@ use Mc0de\Invoices\Exceptions\InvalidInvoiceException;
  */
 class InvoiceItem
 {
+    use Conditionable;
+
     /**
      * @var string|null
      */
@@ -70,6 +73,8 @@ class InvoiceItem
     protected ?float $taxInput = null;
 
     protected bool $taxIsPercentage = false;
+
+    protected ?float $totalInput = null;
 
     /**
      * InvoiceItem constructor.
@@ -199,6 +204,46 @@ class InvoiceItem
     }
 
     /**
+     * A fixed discount amount; the same as discount($amount).
+     *
+     * @return $this
+     *
+     * @throws ConflictingAdjustmentException
+     */
+    public function discountAmount(float $amount)
+    {
+        $this->discount($amount);
+
+        return $this;
+    }
+
+    /**
+     * A fixed tax amount; the same as tax($amount).
+     *
+     * @return $this
+     *
+     * @throws ConflictingAdjustmentException
+     */
+    public function taxAmount(float $amount)
+    {
+        $this->tax($amount);
+
+        return $this;
+    }
+
+    /**
+     * The item total, for invoices without calculations.
+     *
+     * @return $this
+     */
+    public function total(float $total)
+    {
+        $this->totalInput = $total;
+
+        return $this;
+    }
+
+    /**
      * @return bool
      */
     public function hasUnits()
@@ -246,6 +291,14 @@ class InvoiceItem
     public function isTaxPercentage(): bool
     {
         return $this->taxIsPercentage;
+    }
+
+    /**
+     * The item total as entered, for invoices without calculations.
+     */
+    public function getTotalInput(): ?float
+    {
+        return $this->totalInput;
     }
 
     /**

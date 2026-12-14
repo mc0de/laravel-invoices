@@ -34,4 +34,20 @@ final class ConflictingAdjustmentException extends InvoiceException
     {
         return new self('Invoice: discount is larger than the items total.');
     }
+
+    /**
+     * @param  string  $input  The calculation input given to an invoice without calculations.
+     */
+    public static function calculationInputInManualMode(string $input): self
+    {
+        return new self("Invoice: {$input} cannot be used without calculations.");
+    }
+
+    /**
+     * @param  string  $input  The manual figure given to a calculated invoice.
+     */
+    public static function manualFigureInAutomaticMode(string $input): self
+    {
+        return new self("Invoice: {$input} can only be used without calculations.");
+    }
 }

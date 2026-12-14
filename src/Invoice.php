@@ -9,6 +9,7 @@ use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\View;
+use Illuminate\Support\Traits\Conditionable;
 use Mc0de\Invoices\Classes\InvoiceItem;
 use Mc0de\Invoices\Classes\Party;
 use Mc0de\Invoices\Contracts\PartyContract;
@@ -25,6 +26,7 @@ use Mc0de\Invoices\Traits\SerialNumberFormatter;
  */
 class Invoice
 {
+    use Conditionable;
     use CurrencyFormatter;
     use DateFormatter;
     use InvoiceHelpers;

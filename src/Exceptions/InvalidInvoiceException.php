@@ -28,4 +28,22 @@ final class InvalidInvoiceException extends InvoiceException
     {
         return new self("InvoiceItem: price_per_unit not defined for \"{$title}\".");
     }
+
+    public static function missingItemTotal(string $title): self
+    {
+        return new self("InvoiceItem: total not defined for \"{$title}\".");
+    }
+
+    public static function missingTotal(): self
+    {
+        return new self('Invoice: total not defined.');
+    }
+
+    /**
+     * @param  string  $figure  The first figure that does not match, such as 'total' or 'taxes'.
+     */
+    public static function totalsDoNotAddUp(string $figure, float $expected, float $actual): self
+    {
+        return new self("Invoice totals do not add up: {$figure} is {$actual}, expected {$expected}.");
+    }
 }

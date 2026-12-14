@@ -21,11 +21,12 @@ final class InvoiceCalculator
      */
     public function calculate(Invoice $invoice): void
     {
+        $this->assertNoManualFigures($invoice);
         $this->assertNoConflicts($invoice);
 
         $this->decimals = $invoice->currency_decimals;
 
-        $this->calculateColumns($invoice);
+        self::calculateColumns($invoice);
 
         $itemCalculator = new ItemCalculator($this->decimals, $invoice->arePricesTaxInclusive());
         $amounts = $this->itemAmountsOf($invoice, $itemCalculator);
@@ -70,6 +71,22 @@ final class InvoiceCalculator
         }
 
         return $itemTaxes;
+    }
+
+    /**
+     * Figures given for manual mode never mix with calculated ones.
+     *
+     * @throws ConflictingAdjustmentException
+     */
+    private function assertNoManualFigures(Invoice $invoice): void
+    {
+        if ($invoice->hasManualTotals()) {
+            throw ConflictingAdjustmentException::manualFigureInAutomaticMode('withTotals()');
+        }
+
+        if ($invoice->items->contains(fn (InvoiceItem $item): bool => $item->getTotalInput() !== null)) {
+            throw ConflictingAdjustmentException::manualFigureInAutomaticMode('InvoiceItem total()');
+        }
     }
 
     /**
@@ -172,9 +189,9 @@ final class InvoiceCalculator
     }
 
     /**
-     * Item table flags and column count, computed from scratch.
+     * Item table flags and column count, computed from scratch; used in both modes.
      */
-    private function calculateColumns(Invoice $invoice): void
+    public static function calculateColumns(Invoice $invoice): void
     {
         $invoice->hasItemUnits = $invoice->items->contains(fn (InvoiceItem $item): bool => $item->hasUnits());
         $invoice->hasItemDiscount = $invoice->items->contains(fn (InvoiceItem $item): bool => $item->hasDiscount());

@@ -4,6 +4,7 @@ namespace Mc0de\Invoices\Traits;
 
 use Illuminate\Support\Str;
 use Mc0de\Invoices\Calculation\InvoiceCalculator;
+use Mc0de\Invoices\Calculation\ManualTotals;
 use Mc0de\Invoices\Contracts\PartyContract;
 use Mc0de\Invoices\Exceptions\ConflictingAdjustmentException;
 use Mc0de\Invoices\Exceptions\InvalidInvoiceException;
@@ -28,6 +29,15 @@ trait InvoiceHelpers
     protected bool $pricesIncludeTax = false;
 
     protected ?float $shippingTaxRate = null;
+
+    protected bool $calculatesTotals = true;
+
+    /**
+     * Totals given by the user for an invoice without calculations.
+     *
+     * @var array{discount: ?float, taxableAmount: ?float, taxes: ?float, total: ?float}
+     */
+    protected array $manualTotals = ['discount' => null, 'taxableAmount' => null, 'taxes' => null, 'total' => null];
 
     /**
      * @return $this
@@ -105,6 +115,35 @@ trait InvoiceHelpers
     public function pricesIncludeTax(bool $include = true)
     {
         $this->pricesIncludeTax = $include;
+
+        return $this;
+    }
+
+    /**
+     * Switch to manual mode: every figure comes from the user and nothing is calculated.
+     *
+     * @return $this
+     */
+    public function withoutCalculations()
+    {
+        $this->calculatesTotals = false;
+
+        return $this;
+    }
+
+    /**
+     * The invoice totals for an invoice without calculations; only the given figures replace stored ones.
+     *
+     * @return $this
+     */
+    public function withTotals(?float $discount = null, ?float $taxableAmount = null, ?float $taxes = null, ?float $total = null)
+    {
+        $given = array_filter(
+            ['discount' => $discount, 'taxableAmount' => $taxableAmount, 'taxes' => $taxes, 'total' => $total],
+            fn (?float $figure): bool => $figure !== null,
+        );
+
+        $this->manualTotals = array_merge($this->manualTotals, $given);
 
         return $this;
     }
@@ -276,6 +315,10 @@ trait InvoiceHelpers
      */
     public function hasItemOrInvoiceTax()
     {
+        if (! $this->isCalculated()) {
+            return $this->manualTotals['taxes'] !== null;
+        }
+
         return $this->hasTax()
             || $this->hasItemTax
             || $this->shippingTaxRate !== null;
@@ -286,6 +329,10 @@ trait InvoiceHelpers
      */
     public function hasItemOrInvoiceDiscount()
     {
+        if (! $this->isCalculated()) {
+            return $this->manualTotals['discount'] !== null;
+        }
+
         return $this->hasDiscount() || $this->hasItemDiscount;
     }
 
@@ -326,6 +373,29 @@ trait InvoiceHelpers
     public function arePricesTaxInclusive(): bool
     {
         return $this->pricesIncludeTax;
+    }
+
+    /**
+     * Whether the package calculates the figures (automatic mode) or the user gives them (manual mode).
+     */
+    public function isCalculated(): bool
+    {
+        return $this->calculatesTotals;
+    }
+
+    /**
+     * The totals given with withTotals(), null where not given.
+     *
+     * @return array{discount: ?float, taxableAmount: ?float, taxes: ?float, total: ?float}
+     */
+    public function getManualTotals(): array
+    {
+        return $this->manualTotals;
+    }
+
+    public function hasManualTotals(): bool
+    {
+        return array_filter($this->manualTotals, fn (?float $figure): bool => $figure !== null) !== [];
     }
 
     /**
@@ -374,15 +444,62 @@ trait InvoiceHelpers
     }
 
     /**
-     * Calculate every result from the inputs; safe to call any number of times.
+     * Calculate every result from the inputs, or copy the user's figures in manual mode; safe to call any number of times.
      *
      * @return $this
      *
      * @throws ConflictingAdjustmentException
+     * @throws InvalidInvoiceException
      */
     public function calculate()
     {
-        (new InvoiceCalculator)->calculate($this);
+        if ($this->isCalculated()) {
+            (new InvoiceCalculator)->calculate($this);
+
+            return $this;
+        }
+
+        (new ManualTotals)->apply($this);
+
+        return $this;
+    }
+
+    /**
+     * Whether the figures add up to the cent; calculated invoices always do.
+     *
+     * @throws ConflictingAdjustmentException
+     * @throws InvalidInvoiceException
+     */
+    public function totalsAddUp(): bool
+    {
+        $this->calculate();
+
+        if ($this->isCalculated()) {
+            return true;
+        }
+
+        return (new ManualTotals)->mismatchOf($this) === null;
+    }
+
+    /**
+     * @return $this
+     *
+     * @throws ConflictingAdjustmentException
+     * @throws InvalidInvoiceException When a figure does not add up, naming the first one.
+     */
+    public function ensureTotalsAddUp()
+    {
+        $this->calculate();
+
+        if ($this->isCalculated()) {
+            return $this;
+        }
+
+        $mismatch = (new ManualTotals)->mismatchOf($this);
+
+        if ($mismatch !== null) {
+            throw $mismatch;
+        }
 
         return $this;
     }
