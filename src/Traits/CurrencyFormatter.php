@@ -46,7 +46,6 @@ trait CurrencyFormatter
     public $currency_format;
 
     /**
-     * @param string $code
      * @return $this
      */
     public function currencyCode(string $code)
@@ -57,7 +56,6 @@ trait CurrencyFormatter
     }
 
     /**
-     * @param string $name
      * @return $this
      */
     public function currencyFraction(string $name)
@@ -68,7 +66,6 @@ trait CurrencyFormatter
     }
 
     /**
-     * @param string $symbol
      * @return $this
      */
     public function currencySymbol(string $symbol)
@@ -79,7 +76,6 @@ trait CurrencyFormatter
     }
 
     /**
-     * @param int $decimals
      * @return $this
      */
     public function currencyDecimals(int $decimals)
@@ -90,7 +86,6 @@ trait CurrencyFormatter
     }
 
     /**
-     * @param string $decimal_point
      * @return $this
      */
     public function currencyDecimalPoint(string $decimal_point)
@@ -101,7 +96,6 @@ trait CurrencyFormatter
     }
 
     /**
-     * @param string $thousands_separator
      * @return $this
      */
     public function currencyThousandsSeparator(string $thousands_separator)
@@ -112,7 +106,6 @@ trait CurrencyFormatter
     }
 
     /**
-     * @param string $format
      * @return $this
      */
     public function currencyFormat(string $format)
@@ -123,7 +116,6 @@ trait CurrencyFormatter
     }
 
     /**
-     * @param float $amount
      * @return string
      */
     public function formatCurrency(float $amount)
@@ -136,25 +128,23 @@ trait CurrencyFormatter
         );
 
         return strtr($this->currency_format, [
-            '{VALUE}'  => $value,
+            '{VALUE}' => $value,
             '{SYMBOL}' => $this->currency_symbol,
-            '{CODE}'   => $this->currency_code,
+            '{CODE}' => $this->currency_code,
         ]);
     }
 
     /**
-     * @param float $amount
-     * @param string|null $locale
      * @return string
      */
     public function getAmountInWords(float $amount, ?string $locale = null)
     {
-        $amount    = number_format($amount, $this->currency_decimals, '.', '');
+        $amount = number_format($amount, $this->currency_decimals, '.', '');
         $formatter = new NumberFormatter($locale ?? App::getLocale(), NumberFormatter::SPELLOUT);
 
         $value = explode('.', $amount);
 
-        $integer_value  = (int) $value[0] !== 0 ? $formatter->format((int) $value[0]) : 0;
+        $integer_value = (int) $value[0] !== 0 ? $formatter->format((int) $value[0]) : 0;
         $fraction_value = isset($value[1]) ? $formatter->format((int) $value[1]) : 0;
 
         if ($this->currency_decimals <= 0) {

@@ -48,9 +48,9 @@ trait InvoiceHelpers
     }
 
     /**
-     * @throws Exception
-     *
      * @return $this
+     *
+     * @throws Exception
      */
     public function totalTaxes(float $amount, bool $byPercent = false)
     {
@@ -58,7 +58,7 @@ trait InvoiceHelpers
             throw new Exception('Invoice: unable to set tax twice.');
         }
 
-        $this->total_taxes              = $amount;
+        $this->total_taxes = $amount;
         ! $byPercent ?: $this->tax_rate = $amount;
 
         return $this;
@@ -75,9 +75,9 @@ trait InvoiceHelpers
     }
 
     /**
-     * @throws Exception
-     *
      * @return $this
+     *
+     * @throws Exception
      */
     public function taxRate(float $amount)
     {
@@ -97,9 +97,9 @@ trait InvoiceHelpers
     }
 
     /**
-     * @throws Exception
-     *
      * @return $this
+     *
+     * @throws Exception
      */
     public function totalDiscount(float $total_discount, bool $byPercent = false)
     {
@@ -107,16 +107,16 @@ trait InvoiceHelpers
             throw new Exception('Invoice: unable to set discount twice.');
         }
 
-        $this->total_discount                      = $total_discount;
+        $this->total_discount = $total_discount;
         ! $byPercent ?: $this->discount_percentage = $total_discount;
 
         return $this;
     }
 
     /**
-     * @throws Exception
-     *
      * @return $this
+     *
+     * @throws Exception
      */
     public function discountByPercent(float $discount)
     {
@@ -156,8 +156,7 @@ trait InvoiceHelpers
     }
 
     /**
-     * @param mixed $value
-     *
+     * @param  mixed  $value
      * @return $this
      */
     public function setCustomData($value)
@@ -204,7 +203,7 @@ trait InvoiceHelpers
     {
         $file = new File($this->logo);
 
-        return 'data:' . $file->getMimeType() . ';base64,' . base64_encode($file->getContent());
+        return 'data:'.$file->getMimeType().';base64,'.base64_encode($file->getContent());
     }
 
     /**
@@ -272,7 +271,7 @@ trait InvoiceHelpers
             $newTotalAmount = PricingService::applyDiscount($totalAmount, $this->total_discount, $this->currency_decimals);
         }
 
-        $this->total_amount   = $newTotalAmount;
+        $this->total_amount = $newTotalAmount;
         $this->total_discount = $totalAmount - $newTotalAmount;
     }
 
@@ -283,7 +282,7 @@ trait InvoiceHelpers
         }
 
         $this->taxable_amount = $this->total_amount;
-        $totalAmount          = $this->taxable_amount;
+        $totalAmount = $this->taxable_amount;
 
         if ($this->tax_rate) {
             $newTotalAmount = PricingService::applyTax($totalAmount, $this->tax_rate, $this->currency_decimals, true);
@@ -292,7 +291,7 @@ trait InvoiceHelpers
         }
 
         $this->total_amount = $newTotalAmount;
-        $this->total_taxes  = $newTotalAmount - $totalAmount;
+        $this->total_taxes = $newTotalAmount - $totalAmount;
     }
 
     public function calculateShipping(): void
@@ -344,9 +343,9 @@ trait InvoiceHelpers
      */
     public function calculate()
     {
-        $total_amount   = null;
+        $total_amount = null;
         $total_discount = null;
-        $total_taxes    = null;
+        $total_taxes = null;
 
         $this->items->each(
             function ($item) use (&$total_amount, &$total_discount, &$total_taxes) {
@@ -385,9 +384,9 @@ trait InvoiceHelpers
          * totalAmount(), totalDiscount(), discountByPercent(), totalTaxes(), taxRate()
          * or use values calculated from items.
          */
-        $this->hasTotalAmount() ?: $this->total_amount                            = $total_amount;
+        $this->hasTotalAmount() ?: $this->total_amount = $total_amount;
         $this->hasDiscount() ? $this->calculateDiscount() : $this->total_discount = $total_discount;
-        $this->hasTax() ? $this->calculateTax() : $this->total_taxes              = $total_taxes;
+        $this->hasTax() ? $this->calculateTax() : $this->total_taxes = $total_taxes;
         ! $this->hasShipping() ?: $this->calculateShipping();
 
         return $this;

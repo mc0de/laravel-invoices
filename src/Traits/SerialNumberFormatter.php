@@ -89,9 +89,9 @@ trait SerialNumberFormatter
     public function getSerialNumber()
     {
         return strtr($this->serial_number_format, [
-            '{SERIES}'    => $this->series,
+            '{SERIES}' => $this->series,
             '{DELIMITER}' => $this->delimiter,
-            '{SEQUENCE}'  => $this->sequence,
+            '{SEQUENCE}' => $this->sequence,
         ]);
     }
 }

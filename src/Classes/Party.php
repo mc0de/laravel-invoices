@@ -14,7 +14,6 @@ class Party implements PartyContract
 
     /**
      * Party constructor.
-     * @param $properties
      */
     public function __construct($properties)
     {
@@ -26,7 +25,6 @@ class Party implements PartyContract
     }
 
     /**
-     * @param $key
      * @return mixed|null
      */
     public function __get($key)

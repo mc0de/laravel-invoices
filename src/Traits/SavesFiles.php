@@ -15,7 +15,6 @@ trait SavesFiles
     public $disk;
 
     /**
-     * @param string $disk
      * @return $this
      */
     public function save(string $disk = '')

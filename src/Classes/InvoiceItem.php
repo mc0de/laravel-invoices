@@ -67,16 +67,15 @@ class InvoiceItem
     {
         $this->quantity = 1.0;
         $this->discount = 0.0;
-        $this->tax      = 0.0;
+        $this->tax = 0.0;
     }
 
     public static function make($title)
     {
-        return (new self())->title($title);
+        return (new self)->title($title);
     }
 
     /**
-     * @param string $title
      * @return $this
      */
     public function title(string $title)
@@ -87,7 +86,6 @@ class InvoiceItem
     }
 
     /**
-     * @param string $description
      * @return $this
      */
     public function description(string $description)
@@ -98,7 +96,6 @@ class InvoiceItem
     }
 
     /**
-     * @param string $units
      * @return $this
      */
     public function units(string $units)
@@ -109,7 +106,6 @@ class InvoiceItem
     }
 
     /**
-     * @param float $quantity
      * @return $this
      */
     public function quantity(float $quantity)
@@ -120,7 +116,6 @@ class InvoiceItem
     }
 
     /**
-     * @param float $price
      * @return $this
      */
     public function pricePerUnit(float $price)
@@ -131,7 +126,6 @@ class InvoiceItem
     }
 
     /**
-     * @param float $price
      * @return $this
      */
     public function subTotalPrice(float $price)
@@ -142,9 +136,8 @@ class InvoiceItem
     }
 
     /**
-     * @param float $amount
-     * @param bool $byPercent
      * @return $this
+     *
      * @throws Exception
      */
     public function discount(float $amount, bool $byPercent = false)
@@ -153,16 +146,15 @@ class InvoiceItem
             throw new Exception('InvoiceItem: unable to set discount twice.');
         }
 
-        $this->discount                            = $amount;
+        $this->discount = $amount;
         ! $byPercent ?: $this->discount_percentage = $amount;
 
         return $this;
     }
 
     /**
-     * @param float $amount
-     * @param bool $byPercent
      * @return $this
+     *
      * @throws Exception
      */
     public function tax(float $amount, bool $byPercent = false)
@@ -171,15 +163,15 @@ class InvoiceItem
             throw new Exception('InvoiceItem: unable to set tax twice.');
         }
 
-        $this->tax                            = $amount;
+        $this->tax = $amount;
         ! $byPercent ?: $this->tax_percentage = $amount;
 
         return $this;
     }
 
     /**
-     * @param float $amount
      * @return $this
+     *
      * @throws Exception
      */
     public function discountByPercent(float $amount)
@@ -190,8 +182,8 @@ class InvoiceItem
     }
 
     /**
-     * @param float $amount
      * @return $this
+     *
      * @throws Exception
      */
     public function taxByPercent(float $amount)
@@ -226,7 +218,6 @@ class InvoiceItem
     }
 
     /**
-     * @param int $decimals
      * @return $this
      */
     public function calculate(int $decimals)
@@ -242,9 +233,6 @@ class InvoiceItem
         return $this;
     }
 
-    /**
-     * @param int $decimals
-     */
     public function calculateDiscount(int $decimals): void
     {
         $subTotal = $this->sub_total_price;
@@ -256,12 +244,9 @@ class InvoiceItem
         }
 
         $this->sub_total_price = $newSubTotal;
-        $this->discount        = $subTotal - $newSubTotal;
+        $this->discount = $subTotal - $newSubTotal;
     }
 
-    /**
-     * @param int $decimals
-     */
     public function calculateTax(int $decimals): void
     {
         $subTotal = $this->sub_total_price;
@@ -273,7 +258,7 @@ class InvoiceItem
         }
 
         $this->sub_total_price = $newSubTotal;
-        $this->tax             = $newSubTotal - $subTotal;
+        $this->tax = $newSubTotal - $subTotal;
     }
 
     /**

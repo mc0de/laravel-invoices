@@ -27,8 +27,8 @@ class InvoiceServiceProvider extends ServiceProvider
      */
     protected function registerResources()
     {
-        $this->loadViewsFrom(__DIR__ . '/../resources/views', 'invoices');
-        $this->loadTranslationsFrom(__DIR__ . '/../lang', 'invoices');
+        $this->loadViewsFrom(__DIR__.'/../resources/views', 'invoices');
+        $this->loadTranslationsFrom(__DIR__.'/../lang', 'invoices');
     }
 
     /**
@@ -39,7 +39,7 @@ class InvoiceServiceProvider extends ServiceProvider
     protected function defineAssetPublishing()
     {
         $this->publishes([
-            __DIR__ . '/../public' => public_path('vendor/invoices'),
+            __DIR__.'/../public' => public_path('vendor/invoices'),
         ], 'invoices.assets');
     }
 
@@ -51,7 +51,7 @@ class InvoiceServiceProvider extends ServiceProvider
     public function register()
     {
         if (! defined('INVOICES_PATH')) {
-            define('INVOICES_PATH', realpath(__DIR__ . '/../'));
+            define('INVOICES_PATH', realpath(__DIR__.'/../'));
         }
 
         $this->configure();
@@ -67,7 +67,7 @@ class InvoiceServiceProvider extends ServiceProvider
      */
     protected function configure()
     {
-        $this->mergeConfigFrom(__DIR__ . '/../config/invoices.php', 'invoices');
+        $this->mergeConfigFrom(__DIR__.'/../config/invoices.php', 'invoices');
     }
 
     /**
@@ -80,17 +80,17 @@ class InvoiceServiceProvider extends ServiceProvider
         if ($this->app->runningInConsole()) {
             // Publishing the configuration file.
             $this->publishes([
-                __DIR__ . '/../config/invoices.php' => config_path('invoices.php'),
+                __DIR__.'/../config/invoices.php' => config_path('invoices.php'),
             ], 'invoices.config');
 
             // Publishing the views.
             $this->publishes([
-                __DIR__ . '/../resources/views' => base_path('resources/views/vendor/invoices'),
+                __DIR__.'/../resources/views' => base_path('resources/views/vendor/invoices'),
             ], 'invoices.views');
 
             // Publishing the translation files.
             $this->publishes([
-                __DIR__ . '/../lang' => lang_path('vendor/invoices'),
+                __DIR__.'/../lang' => lang_path('vendor/invoices'),
             ], 'invoices.translations');
         }
     }
@@ -103,7 +103,7 @@ class InvoiceServiceProvider extends ServiceProvider
     protected function registerServices()
     {
         $this->app->singleton('invoice', function ($app) {
-            return new Invoice();
+            return new Invoice;
         });
     }
 

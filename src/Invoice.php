@@ -5,6 +5,7 @@ namespace Mc0de\Invoices;
 use Barryvdh\DomPDF\Facade\Pdf as PDF;
 use Carbon\Carbon;
 use Exception;
+use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\View;
@@ -147,9 +148,6 @@ class Invoice
      */
     protected $userDefinedData;
 
-    /**
-     * @var array
-     */
     protected array $paperOptions;
 
     /**
@@ -160,27 +158,27 @@ class Invoice
     /**
      * Invoice constructor.
      *
-     * @param string $name
+     * @param  string  $name
      *
-     * @throws \Illuminate\Contracts\Container\BindingResolutionException
+     * @throws BindingResolutionException
      */
     public function __construct($name = '')
     {
         // Invoice
-        $this->name     = $name ?: __('invoices::invoice.invoice');
-        $this->seller   = app()->make(config('invoices.seller.class'));
-        $this->items    = Collection::make([]);
+        $this->name = $name ?: __('invoices::invoice.invoice');
+        $this->seller = app()->make(config('invoices.seller.class'));
+        $this->items = Collection::make([]);
         $this->template = 'default';
 
         // Date
-        $this->date           = Carbon::now();
-        $this->date_format    = config('invoices.date.format');
+        $this->date = Carbon::now();
+        $this->date_format = config('invoices.date.format');
         $this->pay_until_days = config('invoices.date.pay_until_days');
 
         // Serial Number
-        $this->series               = config('invoices.serial_number.series');
-        $this->sequence_padding     = config('invoices.serial_number.sequence_padding');
-        $this->delimiter            = config('invoices.serial_number.delimiter');
+        $this->series = config('invoices.serial_number.series');
+        $this->sequence_padding = config('invoices.serial_number.sequence_padding');
+        $this->delimiter = config('invoices.serial_number.delimiter');
         $this->serial_number_format = config('invoices.serial_number.format');
         $this->sequence(config('invoices.serial_number.sequence'));
 
@@ -188,13 +186,13 @@ class Invoice
         $this->filename($this->getDefaultFilename($this->name));
 
         // Currency
-        $this->currency_code                = config('invoices.currency.code');
-        $this->currency_fraction            = config('invoices.currency.fraction');
-        $this->currency_symbol              = config('invoices.currency.symbol');
-        $this->currency_decimals            = config('invoices.currency.decimals');
-        $this->currency_decimal_point       = config('invoices.currency.decimal_point');
+        $this->currency_code = config('invoices.currency.code');
+        $this->currency_fraction = config('invoices.currency.fraction');
+        $this->currency_symbol = config('invoices.currency.symbol');
+        $this->currency_decimals = config('invoices.currency.decimals');
+        $this->currency_decimal_point = config('invoices.currency.decimal_point');
         $this->currency_thousands_separator = config('invoices.currency.thousands_separator');
-        $this->currency_format              = config('invoices.currency.format');
+        $this->currency_format = config('invoices.currency.format');
 
         // Paper
         $this->paperOptions = config('invoices.paper');
@@ -202,16 +200,15 @@ class Invoice
         // DomPDF options
         $this->options = array_merge(app('dompdf.options'), config('invoices.dompdf_options') ?? ['enable_php' => true]);
 
-        $this->disk          = config('invoices.disk');
+        $this->disk = config('invoices.disk');
         $this->table_columns = static::TABLE_COLUMNS;
     }
 
     /**
-     * @param string $name
-     *
-     * @throws \Illuminate\Contracts\Container\BindingResolutionException
-     *
+     * @param  string  $name
      * @return Invoice
+     *
+     * @throws BindingResolutionException
      */
     public static function make($name = '')
     {
@@ -231,7 +228,7 @@ class Invoice
      */
     public static function makeItem(string $title = '')
     {
-        return (new InvoiceItem())->title($title);
+        return (new InvoiceItem)->title($title);
     }
 
     /**
@@ -245,8 +242,6 @@ class Invoice
     }
 
     /**
-     * @param $items
-     *
      * @return $this
      */
     public function addItems($items)
@@ -259,9 +254,9 @@ class Invoice
     }
 
     /**
-     * @throws Exception
-     *
      * @return $this
+     *
+     * @throws Exception
      */
     public function render()
     {
@@ -272,9 +267,9 @@ class Invoice
         $this->beforeRender();
 
         $template = sprintf('invoices::templates.%s', $this->template);
-        $view     = View::make($template, ['invoice' => $this]);
-        $html     = htmlentities($view->render(), ENT_QUOTES | ENT_HTML5, 'UTF-8');
-        $html     = html_entity_decode($html, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $view = View::make($template, ['invoice' => $this]);
+        $html = htmlentities($view->render(), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $html = html_entity_decode($html, ENT_QUOTES | ENT_HTML5, 'UTF-8');
 
         $this->pdf = PDF::setOptions($this->options)
             ->setPaper($this->paperOptions['size'], $this->paperOptions['orientation'])
@@ -292,33 +287,33 @@ class Invoice
     }
 
     /**
-     * @throws Exception
-     *
      * @return Response
+     *
+     * @throws Exception
      */
     public function stream()
     {
         $this->render();
 
         return new Response($this->output, Response::HTTP_OK, [
-            'Content-Type'        => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="' . $this->filename . '"',
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="'.$this->filename.'"',
         ]);
     }
 
     /**
-     * @throws Exception
-     *
      * @return Response
+     *
+     * @throws Exception
      */
     public function download()
     {
         $this->render();
 
         return new Response($this->output, Response::HTTP_OK, [
-            'Content-Type'        => 'application/pdf',
-            'Content-Disposition' => 'attachment; filename="' . $this->filename . '"',
-            'Content-Length'      => strlen($this->output),
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.$this->filename.'"',
+            'Content-Length' => strlen($this->output),
         ]);
     }
 }

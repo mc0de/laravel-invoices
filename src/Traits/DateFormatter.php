@@ -25,7 +25,6 @@ trait DateFormatter
     public $pay_until_days;
 
     /**
-     * @param CarbonInterface $date
      * @return $this
      */
     public function date(CarbonInterface $date)
@@ -36,7 +35,6 @@ trait DateFormatter
     }
 
     /**
-     * @param string $format
      * @return $this
      */
     public function dateFormat(string $format)
@@ -47,7 +45,6 @@ trait DateFormatter
     }
 
     /**
-     * @param int $days
      * @return $this
      */
     public function payUntilDays(int $days)
