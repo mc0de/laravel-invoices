@@ -1,0 +1,112 @@
+<?php
+
+use Mc0de\Invoices\Classes\Buyer;
+use Mc0de\Invoices\Invoice;
+use Mc0de\Invoices\Support\Money;
+
+/**
+ * Integer division of positive numbers, rounded half away from zero.
+ */
+function roundedQuotient(int $numerator, int $denominator): int
+{
+    return intdiv(2 * $numerator + $denominator, 2 * $denominator);
+}
+
+/**
+ * A line's entered gross in minor units, from exact integer arithmetic only.
+ */
+function enteredGrossMinor(float $price, float $quantity): int
+{
+    $priceMinor = (int) round($price * 100);
+    $quantityThousandths = (int) round($quantity * 1000);
+
+    return roundedQuotient($priceMinor * $quantityThousandths, 1000);
+}
+
+/**
+ * Shipping tax in minor units, computed independently of the calculator.
+ */
+function shippingTaxMinor(int $shippingMinor, int $rate, bool $inclusive): int
+{
+    if ($inclusive) {
+        return roundedQuotient($shippingMinor * $rate, 100 + $rate);
+    }
+
+    return roundedQuotient($shippingMinor * $rate, 100);
+}
+
+dataset('quantities', [0.5, 2.75, 0.333, 1.125, 7.77]);
+dataset('prices', [9.99, 0.01, 33.33]);
+dataset('modes', ['exclusive' => false, 'inclusive' => true]);
+dataset('tax setups', ['item 21%', 'item 21% and 9%', 'item 5.5%', 'invoice 7.7%']);
+dataset('discount setups', ['no discount', 'item 10%', 'invoice 3.33 fixed', 'invoice 12.5%']);
+dataset('shipping setups', ['no shipping', 'shipping 4.99 at 21%']);
+
+it('adds up to the last cent', function (float $quantity, float $price, bool $inclusive, string $tax, string $discount, string $shipping) {
+    $lines = [[$price, $quantity], [19.99, 1.0], [0.10, 3.0]];
+    $itemRates = match ($tax) {
+        'item 21%' => [21.0, 21.0, 21.0],
+        'item 21% and 9%' => [21.0, 9.0, 21.0],
+        'item 5.5%' => [5.5, 5.5, 5.5],
+        default => [null, null, null],
+    };
+
+    $invoice = Invoice::make()->buyer(new Buyer(['name' => 'Buyer']))->pricesIncludeTax($inclusive);
+
+    foreach ($lines as $index => [$linePrice, $lineQuantity]) {
+        $line = item($linePrice, $lineQuantity);
+
+        if ($itemRates[$index] !== null) {
+            $line->taxByPercent($itemRates[$index]);
+        }
+
+        if ($discount === 'item 10%') {
+            $line->discountByPercent(10);
+        }
+
+        $invoice->addItem($line);
+    }
+
+    if ($tax === 'invoice 7.7%') {
+        $invoice->taxRate(7.7);
+    }
+
+    if ($discount === 'invoice 3.33 fixed') {
+        $invoice->totalDiscount(3.33);
+    }
+
+    if ($discount === 'invoice 12.5%') {
+        $invoice->discountByPercent(12.5);
+    }
+
+    $shippingTax = 0;
+
+    if ($shipping !== 'no shipping') {
+        $invoice->shipping(4.99, 21);
+        $shippingTax = shippingTaxMinor(499, 21, $inclusive);
+    }
+
+    $invoice->calculate();
+
+    expectInvoiceAddsUp($invoice, $shippingTax / 100);
+
+    if ($inclusive) {
+        $entered = array_sum(array_map(fn (array $line): int => enteredGrossMinor(...$line), $lines));
+        $discountMinor = Money::toMinor($invoice->total_discount ?? 0.0, 2);
+        $shippingMinor = $shipping === 'no shipping' ? 0 : 499;
+
+        expect(Money::toMinor($invoice->total_amount, 2))->toBe($entered - $discountMinor + $shippingMinor);
+    }
+})->with('quantities', 'prices', 'modes', 'tax setups', 'discount setups', 'shipping setups');
+
+it('adds up with fixed, percentage, untaxed and credit lines, shipping and a shared discount', function (bool $inclusive) {
+    $invoice = invoiceWith(
+        item(12.34, 2.5)->tax(0.50),
+        item(19.99, 0.333)->taxByPercent(21),
+        item(7.77, 1.125)->taxByPercent(9),
+        item(5.55, 3.0),
+        item(-1.00)->taxByPercent(21),
+    )->pricesIncludeTax($inclusive)->shipping(4.99, 21)->discountByPercent(17)->calculate();
+
+    expectInvoiceAddsUp($invoice, shippingTaxMinor(499, 21, $inclusive) / 100);
+})->with(['exclusive' => false, 'inclusive' => true]);
