@@ -10,3 +10,7 @@
 | with pest()->extend(...)->in('...').
 |
 */
+
+use Mc0de\Invoices\Tests\TestCase;
+
+pest()->extend(TestCase::class)->in('Feature');
