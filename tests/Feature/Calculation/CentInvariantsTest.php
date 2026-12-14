@@ -7,7 +7,7 @@ use Mc0de\Invoices\Support\Money;
 /**
  * Integer division of positive numbers, rounded half away from zero.
  */
-function roundedQuotient(int $numerator, int $denominator): int
+function centInvariantsRoundedQuotient(int $numerator, int $denominator): int
 {
     return intdiv(2 * $numerator + $denominator, 2 * $denominator);
 }
@@ -15,24 +15,38 @@ function roundedQuotient(int $numerator, int $denominator): int
 /**
  * An item's entered gross in minor units, from exact integer arithmetic only.
  */
-function enteredGrossMinor(float $price, float $quantity): int
+function centInvariantsEnteredGrossMinor(float $price, float $quantity): int
 {
     $priceMinor = (int) round($price * 100);
     $quantityThousandths = (int) round($quantity * 1000);
 
-    return roundedQuotient($priceMinor * $quantityThousandths, 1000);
+    return centInvariantsRoundedQuotient($priceMinor * $quantityThousandths, 1000);
 }
 
 /**
  * Shipping tax in minor units, computed independently of the calculator.
  */
-function shippingTaxMinor(int $shippingMinor, int $rate, bool $inclusive): int
+function centInvariantsShippingTaxMinor(int $shippingMinor, int $rate, bool $inclusive): int
 {
     if ($inclusive) {
-        return roundedQuotient($shippingMinor * $rate, 100 + $rate);
+        return centInvariantsRoundedQuotient($shippingMinor * $rate, 100 + $rate);
     }
 
-    return roundedQuotient($shippingMinor * $rate, 100);
+    return centInvariantsRoundedQuotient($shippingMinor * $rate, 100);
+}
+
+/**
+ * An item's percentage tax in minor units from exact integer arithmetic, for an item without a shared invoice discount.
+ */
+function centInvariantsItemTaxMinor(int $amountMinor, float $rate, bool $inclusive): int
+{
+    $rateTenths = (int) round($rate * 10);
+
+    if ($inclusive) {
+        return centInvariantsRoundedQuotient($amountMinor * $rateTenths, 1000 + $rateTenths);
+    }
+
+    return centInvariantsRoundedQuotient($amountMinor * $rateTenths, 1000);
 }
 
 dataset('quantities', [0.5, 2.75, 0.333, 1.125, 7.77]);
@@ -83,15 +97,37 @@ it('adds up to the last cent', function (float $quantity, float $price, bool $in
 
     if ($shipping !== 'no shipping') {
         $invoice->shipping(4.99, 21);
-        $shippingTax = shippingTaxMinor(499, 21, $inclusive);
+        $shippingTax = centInvariantsShippingTaxMinor(499, 21, $inclusive);
     }
 
     $invoice->calculate();
 
     expectInvoiceAddsUp($invoice, $shippingTax / 100);
 
+    $hasSharedDiscount = str_starts_with($discount, 'invoice');
+
+    if ($itemRates[0] !== null && ! $hasSharedDiscount) {
+        foreach ($entries as $index => [$itemPrice, $itemQuantity]) {
+            $amount = centInvariantsEnteredGrossMinor($itemPrice, $itemQuantity);
+
+            if ($discount === 'item 10%') {
+                $amount -= centInvariantsRoundedQuotient($amount * 10, 100);
+            }
+
+            $tax = centInvariantsItemTaxMinor($amount, $itemRates[$index], $inclusive);
+            $subTotal = $amount + $tax;
+
+            if ($inclusive) {
+                $subTotal = $amount;
+            }
+
+            expect(Money::toMinor($invoice->items[$index]->tax, 2))->toBe($tax)
+                ->and(Money::toMinor($invoice->items[$index]->sub_total_price, 2))->toBe($subTotal);
+        }
+    }
+
     if ($inclusive) {
-        $entered = array_sum(array_map(fn (array $item): int => enteredGrossMinor(...$item), $entries));
+        $entered = array_sum(array_map(fn (array $item): int => centInvariantsEnteredGrossMinor(...$item), $entries));
         $discountMinor = Money::toMinor($invoice->total_discount ?? 0.0, 2);
         $shippingMinor = $shipping === 'no shipping' ? 0 : 499;
 
@@ -108,5 +144,5 @@ it('adds up with fixed, percentage, untaxed and credit items, shipping and a sha
         item(-1.00)->taxByPercent(21),
     )->pricesIncludeTax($inclusive)->shipping(4.99, 21)->discountByPercent(17)->calculate();
 
-    expectInvoiceAddsUp($invoice, shippingTaxMinor(499, 21, $inclusive) / 100);
+    expectInvoiceAddsUp($invoice, centInvariantsShippingTaxMinor(499, 21, $inclusive) / 100);
 })->with(['exclusive' => false, 'inclusive' => true]);
