@@ -61,11 +61,6 @@ class Invoice
     /**
      * @var string
      */
-    public $filename;
-
-    /**
-     * @var string
-     */
     public $notes;
 
     /**
@@ -190,9 +185,6 @@ class Invoice
         $this->serial_number_format = config('invoices.serial_number.format');
         $this->sequence(config('invoices.serial_number.sequence'));
 
-        // Filename
-        $this->filename($this->getDefaultFilename($this->name));
-
         // Currency
         $this->currency_code = config('invoices.currency.code');
         $this->currency_fraction = config('invoices.currency.fraction');
@@ -312,7 +304,7 @@ class Invoice
 
         return new Response($this->output, Response::HTTP_OK, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="'.$this->filename.'"',
+            'Content-Disposition' => 'inline; filename="'.$this->getFilename().'"',
         ]);
     }
 
@@ -327,7 +319,7 @@ class Invoice
 
         return new Response($this->output, Response::HTTP_OK, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'attachment; filename="'.$this->filename.'"',
+            'Content-Disposition' => 'attachment; filename="'.$this->getFilename().'"',
             'Content-Length' => strlen($this->output),
         ]);
     }

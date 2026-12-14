@@ -13,9 +13,9 @@ trait SerialNumberFormatter
     public $series;
 
     /**
-     * @var string
+     * @var int
      */
-    public $sequence;
+    protected $sequenceNumber;
 
     /**
      * @var int
@@ -47,10 +47,17 @@ trait SerialNumberFormatter
      */
     public function sequence(int $sequence)
     {
-        $this->sequence = str_pad((string) $sequence, $this->sequence_padding, '0', STR_PAD_LEFT);
-        $this->filename($this->getDefaultFilename($this->name));
+        $this->sequenceNumber = $sequence;
 
         return $this;
+    }
+
+    /**
+     * The sequence number, zero padded to the sequence padding.
+     */
+    public function getSequence(): string
+    {
+        return str_pad((string) $this->sequenceNumber, $this->sequence_padding, '0', STR_PAD_LEFT);
     }
 
     /**
@@ -91,7 +98,7 @@ trait SerialNumberFormatter
         return strtr($this->serial_number_format, [
             '{SERIES}' => $this->series,
             '{DELIMITER}' => $this->delimiter,
-            '{SEQUENCE}' => $this->sequence,
+            '{SEQUENCE}' => $this->getSequence(),
         ]);
     }
 }

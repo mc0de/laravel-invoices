@@ -25,7 +25,7 @@ trait SavesFiles
 
         $this->render();
 
-        Storage::disk($this->disk)->put($this->filename, $this->output);
+        Storage::disk($this->disk)->put($this->getFilename(), $this->output);
 
         return $this;
     }
@@ -35,6 +35,6 @@ trait SavesFiles
      */
     public function url()
     {
-        return Storage::disk($this->disk)->url($this->filename);
+        return Storage::disk($this->disk)->url($this->getFilename());
     }
 }

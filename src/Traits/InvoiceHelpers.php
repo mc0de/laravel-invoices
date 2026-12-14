@@ -23,6 +23,8 @@ trait InvoiceHelpers
 
     protected bool $taxIsPercentage = false;
 
+    protected ?string $customFilename = null;
+
     protected bool $pricesIncludeTax = false;
 
     protected ?float $shippingTaxRate = null;
@@ -262,9 +264,17 @@ trait InvoiceHelpers
      */
     public function filename(string $filename)
     {
-        $this->filename = sprintf('%s.pdf', $filename);
+        $this->customFilename = $filename;
 
         return $this;
+    }
+
+    /**
+     * The custom filename, or one built from the name, series and sequence; always ends in .pdf.
+     */
+    public function getFilename(): string
+    {
+        return sprintf('%s.pdf', $this->customFilename ?? $this->getDefaultFilename($this->name));
     }
 
     /**
@@ -395,10 +405,10 @@ trait InvoiceHelpers
     protected function getDefaultFilename(string $name)
     {
         if ($name === '') {
-            return sprintf('%s_%s', $this->series, $this->sequence);
+            return sprintf('%s_%s', $this->series, $this->getSequence());
         }
 
-        return sprintf('%s_%s_%s', Str::snake($name), $this->series, $this->sequence);
+        return sprintf('%s_%s_%s', Str::snake($name), $this->series, $this->getSequence());
     }
 
     /**
