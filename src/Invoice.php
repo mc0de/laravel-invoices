@@ -9,6 +9,7 @@ use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\View;
+use Illuminate\Support\Str;
 use Illuminate\Support\Traits\Conditionable;
 use Mc0de\Invoices\Classes\InvoiceItem;
 use Mc0de\Invoices\Classes\Party;
@@ -18,6 +19,7 @@ use Mc0de\Invoices\Traits\DateFormatter;
 use Mc0de\Invoices\Traits\InvoiceHelpers;
 use Mc0de\Invoices\Traits\SavesFiles;
 use Mc0de\Invoices\Traits\SerialNumberFormatter;
+use Symfony\Component\HttpFoundation\HeaderUtils;
 
 /**
  * @phpstan-consistent-constructor
@@ -265,17 +267,7 @@ class Invoice
      */
     public function render()
     {
-        if ($this->pdf) {
-            return $this;
-        }
-
-        $this->beforeRender();
-
-        /** @var view-string $template */
-        $template = sprintf('invoices::templates.%s', $this->template);
-        $view = View::make($template, ['invoice' => $this]);
-        $html = htmlentities($view->render(), ENT_QUOTES | ENT_HTML5, 'UTF-8');
-        $html = html_entity_decode($html, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $html = $this->toHtml()->render();
 
         $this->pdf = PDF::setOptions($this->options)
             ->setPaper($this->paperOptions['size'], $this->paperOptions['orientation'])
@@ -287,9 +279,13 @@ class Invoice
 
     /**
      * @return \Illuminate\Contracts\View\View
+     *
+     * @throws Exception
      */
     public function toHtml()
     {
+        $this->beforeRender();
+
         /** @var view-string $template */
         $template = sprintf('invoices::templates.%s', $this->template);
 
@@ -303,12 +299,7 @@ class Invoice
      */
     public function stream()
     {
-        $this->render();
-
-        return new Response($this->output, Response::HTTP_OK, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="'.$this->getFilename().'"',
-        ]);
+        return $this->pdfResponse(HeaderUtils::DISPOSITION_INLINE);
     }
 
     /**
@@ -318,12 +309,30 @@ class Invoice
      */
     public function download()
     {
+        return $this->pdfResponse(HeaderUtils::DISPOSITION_ATTACHMENT, true);
+    }
+
+    /**
+     * @param  HeaderUtils::DISPOSITION_*  $disposition
+     *
+     * @throws Exception
+     */
+    protected function pdfResponse(string $disposition, bool $withLength = false): Response
+    {
         $this->render();
 
-        return new Response($this->output, Response::HTTP_OK, [
+        $filename = $this->getFilename();
+        $asciiFallback = str_replace(['"', '/', '\\', '%'], '', Str::ascii($filename));
+
+        $headers = [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'attachment; filename="'.$this->getFilename().'"',
-            'Content-Length' => strlen($this->output),
-        ]);
+            'Content-Disposition' => HeaderUtils::makeDisposition($disposition, $filename, $asciiFallback),
+        ];
+
+        if ($withLength) {
+            $headers['Content-Length'] = strlen($this->output);
+        }
+
+        return new Response($this->output, Response::HTTP_OK, $headers);
     }
 }
