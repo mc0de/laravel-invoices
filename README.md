@@ -7,8 +7,8 @@
 [![Latest Unstable Version](https://poser.pugx.org/mc0de/laravel-invoices/v/unstable)](https://packagist.org/packages/mc0de/laravel-invoices)
 [![License](https://poser.pugx.org/mc0de/laravel-invoices/license)](https://packagist.org/packages/mc0de/laravel-invoices)
 
-[![version 2](https://img.shields.io/badge/v4%20maintenance-yes-green?style=flat)](https://packagist.org/packages/mc0de/laravel-invoices)
-[![version 1](https://img.shields.io/badge/v3%20maintenance-no-red?style=flat)](https://packagist.org/packages/mc0de/laravel-invoices)
+[![version 5](https://img.shields.io/badge/v5%20maintenance-yes-green?style=flat)](https://packagist.org/packages/mc0de/laravel-invoices)
+[![version 4](https://img.shields.io/badge/v4%20maintenance-no-red?style=flat)](https://packagist.org/packages/mc0de/laravel-invoices)
 
 This Laravel package provides an easy to use interface to generate **Invoice PDF files** with your provided data.
 
@@ -31,7 +31,7 @@ Invoice file can be stored, downloaded, streamed on any of the filesystems you h
 Via Composer
 
 ```bash
-$ composer require mc0de/laravel-invoices:^4.1.1
+$ composer require mc0de/laravel-invoices:^5.0
 ```
 
 > [Older versions](PREVIOUS.md)

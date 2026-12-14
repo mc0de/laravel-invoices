@@ -1,3 +1,9 @@
+### Laravel version <= 12
+
+```bash
+$ composer require mc0de/laravel-invoices:^4.2
+```
+
 ### Laravel version <= 9
 
 ```bash
