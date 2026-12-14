@@ -25,10 +25,14 @@ final class InvoiceCalculator
 
         $this->decimals = $invoice->currency_decimals;
 
-        $items = $this->calculateItems($invoice);
         $this->calculateColumns($invoice);
 
-        $discount = $this->invoiceDiscountOf($invoice, $items['total']);
+        $lines = new LineCalculator($this->decimals, $invoice->arePricesTaxInclusive());
+        $amounts = $this->lineAmountsOf($invoice, $lines);
+        $discount = $this->invoiceDiscountOf($invoice, $this->sumOf($amounts));
+        $shares = $this->discountSharesOf($invoice, $discount, $amounts);
+        $items = $this->calculateItems($invoice, $lines, $amounts, $shares);
+
         $itemsAfterDiscount = $items['total'] - $discount;
         $tax = $this->invoiceTaxOf($invoice, $itemsAfterDiscount);
         $shipping = $this->toMinor($invoice->shipping_amount ?? 0.0);
@@ -58,21 +62,71 @@ final class InvoiceCalculator
     }
 
     /**
+     * Each item's line amount before tax, keyed like the items.
+     *
+     * @return array<int, LineAmount>
+     */
+    private function lineAmountsOf(Invoice $invoice, LineCalculator $lines): array
+    {
+        $amounts = [];
+
+        foreach ($invoice->items as $key => $item) {
+            $amounts[$key] = $lines->amountOf($item);
+        }
+
+        return $amounts;
+    }
+
+    /**
+     * @param  array<int, LineAmount>  $amounts
+     */
+    private function sumOf(array $amounts): int
+    {
+        return array_sum(array_map(fn (LineAmount $line): int => $line->amount, $amounts));
+    }
+
+    /**
+     * Share an invoice discount across item-taxed lines, so each line's tax is on its discounted amount.
+     *
+     * Shares add up to the discount exactly; without item taxes every share is zero.
+     *
+     * @param  array<int, LineAmount>  $amounts
+     * @return array<int, int>
+     *
+     * @throws ConflictingAdjustmentException
+     */
+    private function discountSharesOf(Invoice $invoice, int $discount, array $amounts): array
+    {
+        $weights = array_map(fn (LineAmount $line): int => max(0, $line->amount), $amounts);
+
+        if (! $invoice->hasItemTax || $discount <= 0) {
+            return array_map(fn (int $weight): int => 0, $weights);
+        }
+
+        if ($discount > array_sum($weights)) {
+            throw ConflictingAdjustmentException::discountExceedsItems();
+        }
+
+        return Money::allocate($discount, $weights);
+    }
+
+    /**
      * Write each item's results and return their sums in minor units.
      *
+     * @param  array<int, LineAmount>  $amounts
+     * @param  array<int, int>  $shares
      * @return array{total: int, discount: int, tax: int}
      */
-    private function calculateItems(Invoice $invoice): array
+    private function calculateItems(Invoice $invoice, LineCalculator $lines, array $amounts, array $shares): array
     {
-        $lines = new LineCalculator($this->decimals, $invoice->arePricesTaxInclusive());
         $sums = ['total' => 0, 'discount' => 0, 'tax' => 0];
 
-        foreach ($invoice->items as $item) {
-            $line = $lines->amountOf($item);
-            $tax = $lines->taxOf($item, $line->amount);
+        foreach ($invoice->items as $key => $item) {
+            $line = $amounts[$key];
+            $tax = $lines->taxOf($item, $line->amount - $shares[$key]);
             $subTotal = $lines->subTotalOf($line->amount, $tax);
 
-            $this->writeItemResults($item, $line, $tax, $subTotal);
+            $this->writeItemResults($item, $line, $tax, $subTotal, $shares[$key]);
 
             $sums['total'] += $subTotal;
             $sums['discount'] += $line->discount;
@@ -82,12 +136,12 @@ final class InvoiceCalculator
         return $sums;
     }
 
-    private function writeItemResults(InvoiceItem $item, LineAmount $line, int $tax, int $subTotal): void
+    private function writeItemResults(InvoiceItem $item, LineAmount $line, int $tax, int $subTotal, int $discountShare): void
     {
         $item->discount = $this->toMajor($line->discount);
         $item->tax = $this->toMajor($tax);
         $item->sub_total_price = $this->toMajor($subTotal);
-        $item->discount_share = 0.0;
+        $item->discount_share = $this->toMajor($discountShare);
     }
 
     /**
@@ -104,6 +158,9 @@ final class InvoiceCalculator
         $invoice->table_columns = Invoice::TABLE_COLUMNS + count($optionalColumns);
     }
 
+    /**
+     * @param  int  $itemsTotal  Items before tax (gross in tax-inclusive mode).
+     */
     private function invoiceDiscountOf(Invoice $invoice, int $itemsTotal): int
     {
         $discount = $invoice->getDiscountInput();
