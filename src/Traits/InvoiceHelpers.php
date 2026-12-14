@@ -2,10 +2,12 @@
 
 namespace Mc0de\Invoices\Traits;
 
-use Exception;
 use Illuminate\Support\Str;
+use Mc0de\Invoices\Calculation\InvoiceCalculator;
 use Mc0de\Invoices\Contracts\PartyContract;
-use Mc0de\Invoices\Services\PricingService;
+use Mc0de\Invoices\Exceptions\ConflictingAdjustmentException;
+use Mc0de\Invoices\Exceptions\InvalidInvoiceException;
+use Mc0de\Invoices\Exceptions\InvoiceException;
 use Symfony\Component\HttpFoundation\File\File;
 
 /**
@@ -13,6 +15,16 @@ use Symfony\Component\HttpFoundation\File\File;
  */
 trait InvoiceHelpers
 {
+    protected ?float $discountInput = null;
+
+    protected bool $discountIsPercentage = false;
+
+    protected ?float $taxInput = null;
+
+    protected bool $taxIsPercentage = false;
+
+    protected bool $pricesIncludeTax = false;
+
     /**
      * @return $this
      */
@@ -56,16 +68,16 @@ trait InvoiceHelpers
     /**
      * @return $this
      *
-     * @throws Exception
+     * @throws ConflictingAdjustmentException
      */
     public function totalTaxes(float $amount, bool $byPercent = false)
     {
         if ($this->hasTax()) {
-            throw new Exception('Invoice: unable to set tax twice.');
+            throw ConflictingAdjustmentException::taxSetTwice('Invoice');
         }
 
-        $this->total_taxes = $amount;
-        ! $byPercent ?: $this->tax_rate = $amount;
+        $this->taxInput = $amount;
+        $this->taxIsPercentage = $byPercent;
 
         return $this;
     }
@@ -83,7 +95,7 @@ trait InvoiceHelpers
     /**
      * @return $this
      *
-     * @throws Exception
+     * @throws ConflictingAdjustmentException
      */
     public function taxRate(float $amount)
     {
@@ -105,16 +117,16 @@ trait InvoiceHelpers
     /**
      * @return $this
      *
-     * @throws Exception
+     * @throws ConflictingAdjustmentException
      */
     public function totalDiscount(float $total_discount, bool $byPercent = false)
     {
         if ($this->hasDiscount()) {
-            throw new Exception('Invoice: unable to set discount twice.');
+            throw ConflictingAdjustmentException::discountSetTwice('Invoice');
         }
 
-        $this->total_discount = $total_discount;
-        ! $byPercent ?: $this->discount_percentage = $total_discount;
+        $this->discountInput = $total_discount;
+        $this->discountIsPercentage = $byPercent;
 
         return $this;
     }
@@ -122,7 +134,7 @@ trait InvoiceHelpers
     /**
      * @return $this
      *
-     * @throws Exception
+     * @throws ConflictingAdjustmentException
      */
     public function discountByPercent(float $discount)
     {
@@ -223,7 +235,7 @@ trait InvoiceHelpers
      */
     public function hasTax()
     {
-        return ! is_null($this->total_taxes);
+        return $this->taxInput !== null;
     }
 
     /**
@@ -231,7 +243,7 @@ trait InvoiceHelpers
      */
     public function hasDiscount()
     {
-        return ! is_null($this->total_discount);
+        return $this->discountInput !== null;
     }
 
     /**
@@ -266,49 +278,35 @@ trait InvoiceHelpers
         return $this->hasDiscount() || $this->hasItemDiscount;
     }
 
-    public function applyColspan(): void
+    /**
+     * The invoice discount as entered: a percentage or a fixed amount.
+     */
+    public function getDiscountInput(): ?float
     {
-        (! $this->hasItemUnits) ?: $this->table_columns++;
-        (! $this->hasItemDiscount) ?: $this->table_columns++;
-        (! $this->hasItemTax) ?: $this->table_columns++;
+        return $this->discountInput;
     }
 
-    public function calculateDiscount(): void
+    public function isDiscountPercentage(): bool
     {
-        $totalAmount = $this->total_amount;
-
-        if ($this->discount_percentage) {
-            $newTotalAmount = PricingService::applyDiscount($totalAmount, $this->discount_percentage, $this->currency_decimals, true);
-        } else {
-            $newTotalAmount = PricingService::applyDiscount($totalAmount, $this->total_discount, $this->currency_decimals);
-        }
-
-        $this->total_amount = $newTotalAmount;
-        $this->total_discount = $totalAmount - $newTotalAmount;
+        return $this->discountIsPercentage;
     }
 
-    public function calculateTax(): void
+    /**
+     * The invoice tax as entered: a percentage or a fixed amount.
+     */
+    public function getTaxInput(): ?float
     {
-        if ($this->taxable_amount) {
-            return;
-        }
-
-        $this->taxable_amount = $this->total_amount;
-        $totalAmount = $this->taxable_amount;
-
-        if ($this->tax_rate) {
-            $newTotalAmount = PricingService::applyTax($totalAmount, $this->tax_rate, $this->currency_decimals, true);
-        } else {
-            $newTotalAmount = PricingService::applyTax($totalAmount, $this->total_taxes, $this->currency_decimals);
-        }
-
-        $this->total_amount = $newTotalAmount;
-        $this->total_taxes = $newTotalAmount - $totalAmount;
+        return $this->taxInput;
     }
 
-    public function calculateShipping(): void
+    public function isTaxPercentage(): bool
     {
-        $this->total_amount = PricingService::applyTax($this->total_amount, $this->shipping_amount, $this->currency_decimals);
+        return $this->taxIsPercentage;
+    }
+
+    public function arePricesTaxInclusive(): bool
+    {
+        return $this->pricesIncludeTax;
     }
 
     /**
@@ -324,7 +322,7 @@ trait InvoiceHelpers
     }
 
     /**
-     * @throws Exception
+     * @throws InvoiceException
      */
     protected function beforeRender(): void
     {
@@ -335,73 +333,37 @@ trait InvoiceHelpers
     /**
      * @return void
      *
-     * @throws Exception
+     * @throws InvalidInvoiceException
      */
     public function validate()
     {
         if (! $this->buyer) {
-            throw new Exception('Buyer not defined.');
+            throw InvalidInvoiceException::missingBuyer();
         }
 
         if (! $this->seller) {
-            throw new Exception('Seller not defined.');
+            throw InvalidInvoiceException::missingSeller();
         }
 
-        if (! count($this->items)) {
-            throw new Exception('No items to invoice defined.');
+        if ($this->items->isEmpty()) {
+            throw InvalidInvoiceException::missingItems();
+        }
+
+        foreach ($this->items as $item) {
+            $item->validate();
         }
     }
 
     /**
+     * Calculate every result from the inputs; safe to call any number of times.
+     *
      * @return $this
+     *
+     * @throws ConflictingAdjustmentException
      */
     public function calculate()
     {
-        $total_amount = null;
-        $total_discount = null;
-        $total_taxes = null;
-
-        $this->items->each(
-            function ($item) use (&$total_amount, &$total_discount, &$total_taxes) {
-                // Gates
-                if ($item->hasTax() && $this->hasTax()) {
-                    throw new Exception('Invoice: you must have taxes only on items or only on invoice.');
-                }
-
-                if ($item->hasDiscount() && $this->hasDiscount()) {
-                    throw new Exception('Invoice: you must have discounts only on items or only on invoice.');
-                }
-
-                $item->calculate($this->currency_decimals);
-
-                (! $item->hasUnits()) ?: $this->hasItemUnits = true;
-
-                if ($item->hasDiscount()) {
-                    $total_discount += $item->discount;
-                    $this->hasItemDiscount = true;
-                }
-
-                if ($item->hasTax()) {
-                    $total_taxes += $item->tax;
-                    $this->hasItemTax = true;
-                }
-
-                // Totals
-                $total_amount += $item->sub_total_price;
-            }
-        );
-
-        $this->applyColspan();
-
-        /*
-         * Apply calculations for provided overrides with:
-         * totalAmount(), totalDiscount(), discountByPercent(), totalTaxes(), taxRate()
-         * or use values calculated from items.
-         */
-        $this->hasTotalAmount() ?: $this->total_amount = $total_amount;
-        $this->hasDiscount() ? $this->calculateDiscount() : $this->total_discount = $total_discount;
-        $this->hasTax() ? $this->calculateTax() : $this->total_taxes = $total_taxes;
-        ! $this->hasShipping() ?: $this->calculateShipping();
+        (new InvoiceCalculator)->calculate($this);
 
         return $this;
     }

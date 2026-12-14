@@ -79,22 +79,23 @@ class Invoice
     public $logo;
 
     /**
-     * @var float
-     */
-    public $discount_percentage;
-
-    /**
+     * Calculated discount: the invoice discount, or the sum of item discounts.
+     *
      * @var float|null
      */
     public $total_discount;
 
     /**
-     * @var float
+     * Invoice-level tax rate on items, when the tax was given as a percentage.
+     *
+     * @var float|null
      */
     public $tax_rate;
 
     /**
-     * @var float
+     * Calculated amount the invoice-level tax applies to.
+     *
+     * @var float|null
      */
     public $taxable_amount;
 
@@ -104,6 +105,8 @@ class Invoice
     public $shipping_amount;
 
     /**
+     * Calculated taxes: the invoice tax, or the sum of item taxes.
+     *
      * @var float|null
      */
     public $total_taxes;
@@ -116,19 +119,21 @@ class Invoice
     /**
      * @var bool
      */
-    public $hasItemUnits;
+    public $hasItemUnits = false;
 
     /**
      * @var bool
      */
-    public $hasItemDiscount;
+    public $hasItemDiscount = false;
 
     /**
      * @var bool
      */
-    public $hasItemTax;
+    public $hasItemTax = false;
 
     /**
+     * Number of columns in the items table.
+     *
      * @var int
      */
     public $table_columns;

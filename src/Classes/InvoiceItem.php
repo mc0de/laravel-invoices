@@ -2,8 +2,8 @@
 
 namespace Mc0de\Invoices\Classes;
 
-use Exception;
-use Mc0de\Invoices\Services\PricingService;
+use Mc0de\Invoices\Exceptions\ConflictingAdjustmentException;
+use Mc0de\Invoices\Exceptions\InvalidInvoiceException;
 
 /**
  * Class InvoiceItem
@@ -36,29 +36,40 @@ class InvoiceItem
     public $price_per_unit;
 
     /**
+     * Calculated line total (after the item discount, tax included).
+     *
      * @var float|null
      */
     public $sub_total_price;
 
     /**
+     * Calculated item discount.
+     *
      * @var float
      */
     public $discount;
 
     /**
-     * @var float|null
-     */
-    public $discount_percentage;
-
-    /**
+     * Calculated item tax.
+     *
      * @var float
      */
     public $tax;
 
     /**
-     * @var float|null
+     * Calculated share of the invoice-level discount.
+     *
+     * @var float
      */
-    public $tax_percentage;
+    public $discount_share = 0.0;
+
+    protected ?float $discountInput = null;
+
+    protected bool $discountIsPercentage = false;
+
+    protected ?float $taxInput = null;
+
+    protected bool $taxIsPercentage = false;
 
     /**
      * InvoiceItem constructor.
@@ -142,16 +153,16 @@ class InvoiceItem
     /**
      * @return $this
      *
-     * @throws Exception
+     * @throws ConflictingAdjustmentException
      */
     public function discount(float $amount, bool $byPercent = false)
     {
         if ($this->hasDiscount()) {
-            throw new Exception('InvoiceItem: unable to set discount twice.');
+            throw ConflictingAdjustmentException::discountSetTwice('InvoiceItem');
         }
 
-        $this->discount = $amount;
-        ! $byPercent ?: $this->discount_percentage = $amount;
+        $this->discountInput = $amount;
+        $this->discountIsPercentage = $byPercent;
 
         return $this;
     }
@@ -159,16 +170,16 @@ class InvoiceItem
     /**
      * @return $this
      *
-     * @throws Exception
+     * @throws ConflictingAdjustmentException
      */
     public function tax(float $amount, bool $byPercent = false)
     {
         if ($this->hasTax()) {
-            throw new Exception('InvoiceItem: unable to set tax twice.');
+            throw ConflictingAdjustmentException::taxSetTwice('InvoiceItem');
         }
 
-        $this->tax = $amount;
-        ! $byPercent ?: $this->tax_percentage = $amount;
+        $this->taxInput = $amount;
+        $this->taxIsPercentage = $byPercent;
 
         return $this;
     }
@@ -176,7 +187,7 @@ class InvoiceItem
     /**
      * @return $this
      *
-     * @throws Exception
+     * @throws ConflictingAdjustmentException
      */
     public function discountByPercent(float $amount)
     {
@@ -188,7 +199,7 @@ class InvoiceItem
     /**
      * @return $this
      *
-     * @throws Exception
+     * @throws ConflictingAdjustmentException
      */
     public function taxByPercent(float $amount)
     {
@@ -210,7 +221,7 @@ class InvoiceItem
      */
     public function hasDiscount()
     {
-        return $this->discount !== 0.0;
+        return $this->discountInput !== null;
     }
 
     /**
@@ -218,66 +229,48 @@ class InvoiceItem
      */
     public function hasTax()
     {
-        return $this->tax !== 0.0;
+        return $this->taxInput !== null;
     }
 
     /**
-     * @return $this
+     * The discount as entered: a percentage or a fixed amount.
      */
-    public function calculate(int $decimals)
+    public function getDiscountInput(): ?float
     {
-        if (! is_null($this->sub_total_price)) {
-            return $this;
-        }
-
-        $this->sub_total_price = PricingService::applyQuantity($this->price_per_unit, $this->quantity, $decimals);
-        $this->calculateDiscount($decimals);
-        $this->calculateTax($decimals);
-
-        return $this;
+        return $this->discountInput;
     }
 
-    public function calculateDiscount(int $decimals): void
+    public function isDiscountPercentage(): bool
     {
-        $subTotal = $this->sub_total_price;
-
-        if ($this->discount_percentage) {
-            $newSubTotal = PricingService::applyDiscount($subTotal, $this->discount_percentage, $decimals, true);
-        } else {
-            $newSubTotal = PricingService::applyDiscount($subTotal, $this->discount, $decimals);
-        }
-
-        $this->sub_total_price = $newSubTotal;
-        $this->discount = $subTotal - $newSubTotal;
+        return $this->discountIsPercentage;
     }
 
-    public function calculateTax(int $decimals): void
+    /**
+     * The tax as entered: a percentage or a fixed amount.
+     */
+    public function getTaxInput(): ?float
     {
-        $subTotal = $this->sub_total_price;
+        return $this->taxInput;
+    }
 
-        if ($this->tax_percentage) {
-            $newSubTotal = PricingService::applyTax($subTotal, $this->tax_percentage, $decimals, true);
-        } else {
-            $newSubTotal = PricingService::applyTax($subTotal, $this->tax, $decimals);
-        }
-
-        $this->sub_total_price = $newSubTotal;
-        $this->tax = $newSubTotal - $subTotal;
+    public function isTaxPercentage(): bool
+    {
+        return $this->taxIsPercentage;
     }
 
     /**
      * @return void
      *
-     * @throws Exception
+     * @throws InvalidInvoiceException
      */
     public function validate()
     {
         if (is_null($this->title)) {
-            throw new Exception('InvoiceItem: title not defined.');
+            throw InvalidInvoiceException::missingItemTitle();
         }
 
         if (is_null($this->price_per_unit)) {
-            throw new Exception('InvoiceItem: price_per_unit not defined.');
+            throw InvalidInvoiceException::missingItemPrice($this->title);
         }
     }
 }

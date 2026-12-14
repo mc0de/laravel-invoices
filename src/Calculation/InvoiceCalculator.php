@@ -1,0 +1,185 @@
+<?php
+
+namespace Mc0de\Invoices\Calculation;
+
+use Mc0de\Invoices\Classes\InvoiceItem;
+use Mc0de\Invoices\Exceptions\ConflictingAdjustmentException;
+use Mc0de\Invoices\Invoice;
+use Mc0de\Invoices\Support\Money;
+
+/**
+ * Calculates every result of an invoice from its inputs.
+ *
+ * Inputs are only read, results are overwritten from scratch, so calculating again gives the same result.
+ */
+final class InvoiceCalculator
+{
+    private int $decimals = 2;
+
+    /**
+     * @throws ConflictingAdjustmentException
+     */
+    public function calculate(Invoice $invoice): void
+    {
+        $this->assertNoConflicts($invoice);
+
+        $this->decimals = $invoice->currency_decimals;
+
+        $items = $this->calculateItems($invoice);
+        $this->calculateColumns($invoice);
+
+        $discount = $this->invoiceDiscountOf($invoice, $items['total']);
+        $taxableAmount = $items['total'] - $discount;
+        $tax = $this->invoiceTaxOf($invoice, $taxableAmount);
+        $shipping = $this->toMinor($invoice->shipping_amount ?? 0.0);
+
+        $invoice->total_discount = $this->totalDiscountOf($invoice, $discount, $items['discount']);
+        $invoice->total_taxes = $this->totalTaxesOf($invoice, $tax, $items['tax']);
+        $invoice->tax_rate = $this->invoiceTaxRateOf($invoice);
+        $invoice->taxable_amount = null;
+
+        if ($invoice->hasTax()) {
+            $invoice->taxable_amount = $this->toMajor($taxableAmount);
+        }
+
+        $invoice->total_amount = $this->toMajor($items['total'] - $discount + $tax + $shipping);
+    }
+
+    /**
+     * @throws ConflictingAdjustmentException
+     */
+    private function assertNoConflicts(Invoice $invoice): void
+    {
+        foreach ($invoice->items as $item) {
+            if ($item->hasTax() && $invoice->hasTax()) {
+                throw ConflictingAdjustmentException::taxOnItemsAndInvoice();
+            }
+
+            if ($item->hasDiscount() && $invoice->hasDiscount()) {
+                throw ConflictingAdjustmentException::discountOnItemsAndInvoice();
+            }
+        }
+    }
+
+    /**
+     * Write each item's results and return their sums in minor units.
+     *
+     * @return array{total: int, discount: int, tax: int}
+     */
+    private function calculateItems(Invoice $invoice): array
+    {
+        $lines = new LineCalculator($this->decimals, $invoice->arePricesTaxInclusive());
+        $sums = ['total' => 0, 'discount' => 0, 'tax' => 0];
+
+        foreach ($invoice->items as $item) {
+            $line = $lines->amountOf($item);
+            $tax = $lines->taxOf($item, $line->amount);
+            $subTotal = $line->amount + $tax;
+
+            $this->writeItemResults($item, $line, $tax, $subTotal);
+
+            $sums['total'] += $subTotal;
+            $sums['discount'] += $line->discount;
+            $sums['tax'] += $tax;
+        }
+
+        return $sums;
+    }
+
+    private function writeItemResults(InvoiceItem $item, LineAmount $line, int $tax, int $subTotal): void
+    {
+        $item->discount = $this->toMajor($line->discount);
+        $item->tax = $this->toMajor($tax);
+        $item->sub_total_price = $this->toMajor($subTotal);
+        $item->discount_share = 0.0;
+    }
+
+    /**
+     * Item table flags and column count, computed from scratch.
+     */
+    private function calculateColumns(Invoice $invoice): void
+    {
+        $invoice->hasItemUnits = $invoice->items->contains(fn (InvoiceItem $item): bool => $item->hasUnits());
+        $invoice->hasItemDiscount = $invoice->items->contains(fn (InvoiceItem $item): bool => $item->hasDiscount());
+        $invoice->hasItemTax = $invoice->items->contains(fn (InvoiceItem $item): bool => $item->hasTax());
+
+        $optionalColumns = array_filter([$invoice->hasItemUnits, $invoice->hasItemDiscount, $invoice->hasItemTax]);
+
+        $invoice->table_columns = Invoice::TABLE_COLUMNS + count($optionalColumns);
+    }
+
+    private function invoiceDiscountOf(Invoice $invoice, int $itemsTotal): int
+    {
+        $discount = $invoice->getDiscountInput();
+
+        if ($discount === null) {
+            return 0;
+        }
+
+        if ($invoice->isDiscountPercentage()) {
+            return Money::percentOf($itemsTotal, $discount);
+        }
+
+        return $this->toMinor($discount);
+    }
+
+    private function invoiceTaxOf(Invoice $invoice, int $taxableAmount): int
+    {
+        $tax = $invoice->getTaxInput();
+
+        if ($tax === null) {
+            return 0;
+        }
+
+        if ($invoice->isTaxPercentage()) {
+            return Money::percentOf($taxableAmount, $tax);
+        }
+
+        return $this->toMinor($tax);
+    }
+
+    private function totalDiscountOf(Invoice $invoice, int $invoiceDiscount, int $itemDiscounts): ?float
+    {
+        if ($invoice->hasDiscount()) {
+            return $this->toMajor($invoiceDiscount);
+        }
+
+        if ($invoice->hasItemDiscount) {
+            return $this->toMajor($itemDiscounts);
+        }
+
+        return null;
+    }
+
+    private function totalTaxesOf(Invoice $invoice, int $invoiceTax, int $itemTaxes): ?float
+    {
+        if ($invoice->hasTax()) {
+            return $this->toMajor($invoiceTax);
+        }
+
+        if ($invoice->hasItemTax) {
+            return $this->toMajor($itemTaxes);
+        }
+
+        return null;
+    }
+
+    private function invoiceTaxRateOf(Invoice $invoice): ?float
+    {
+        if ($invoice->isTaxPercentage()) {
+            return $invoice->getTaxInput();
+        }
+
+        return null;
+    }
+
+    private function toMinor(float $amount): int
+    {
+        return Money::toMinor($amount, $this->decimals);
+    }
+
+    private function toMajor(int $minor): float
+    {
+        return Money::toMajor($minor, $this->decimals);
+    }
+}

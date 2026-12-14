@@ -1,0 +1,193 @@
+<?php
+
+use Mc0de\Invoices\Exceptions\ConflictingAdjustmentException;
+use Mc0de\Invoices\Exceptions\InvalidInvoiceException;
+use Mc0de\Invoices\Invoice;
+
+it('adds an item rate on top of the line', function () {
+    $line = item(10.00)->taxByPercent(21);
+    $invoice = invoiceWith($line)->calculate();
+
+    expect($line->tax)->toBeMinorUnits(210)
+        ->and($line->sub_total_price)->toBeMinorUnits(1210)
+        ->and($invoice->total_taxes)->toBeMinorUnits(210)
+        ->and($invoice->total_amount)->toBeMinorUnits(1210)
+        ->and($invoice->taxable_amount)->toBeNull()
+        ->and($invoice->tax_rate)->toBeNull();
+
+    expectInvoiceAddsUp($invoice);
+});
+
+it('applies an invoice rate after the invoice discount', function () {
+    $invoice = invoiceWith(item(100.00))->discountByPercent(10)->taxRate(21)->calculate();
+
+    expect($invoice->total_discount)->toBeMinorUnits(1000)
+        ->and($invoice->taxable_amount)->toBeMinorUnits(9000)
+        ->and($invoice->tax_rate)->toBe(21.0)
+        ->and($invoice->total_taxes)->toBeMinorUnits(1890)
+        ->and($invoice->total_amount)->toBeMinorUnits(10890);
+
+    expectInvoiceAddsUp($invoice);
+});
+
+it('adds a fixed invoice tax', function () {
+    $invoice = invoiceWith(item(50.00))->totalTaxes(5)->calculate();
+
+    expect($invoice->taxable_amount)->toBeMinorUnits(5000)
+        ->and($invoice->tax_rate)->toBeNull()
+        ->and($invoice->total_taxes)->toBeMinorUnits(500)
+        ->and($invoice->total_amount)->toBeMinorUnits(5500);
+
+    expectInvoiceAddsUp($invoice);
+});
+
+it('takes percentage and fixed item discounts off their lines', function () {
+    $byPercent = item(20.00)->discountByPercent(15);
+    $fixed = item(10.00)->discount(2.5);
+    $invoice = invoiceWith($byPercent, $fixed)->calculate();
+
+    expect($byPercent->discount)->toBeMinorUnits(300)
+        ->and($byPercent->sub_total_price)->toBeMinorUnits(1700)
+        ->and($fixed->discount)->toBeMinorUnits(250)
+        ->and($fixed->sub_total_price)->toBeMinorUnits(750)
+        ->and($invoice->hasItemDiscount)->toBeTrue()
+        ->and($invoice->total_discount)->toBeMinorUnits(550)
+        ->and($invoice->total_amount)->toBeMinorUnits(2450);
+
+    expectInvoiceAddsUp($invoice);
+});
+
+it('adds untaxed shipping to the total', function () {
+    $invoice = invoiceWith(item(10.00)->taxByPercent(21))->shipping(1.99)->calculate();
+
+    expect($invoice->total_amount)->toBeMinorUnits(1409);
+
+    expectInvoiceAddsUp($invoice);
+});
+
+it('has no float noise in totals', function () {
+    $invoice = invoiceWith(item(0.10), item(0.10), item(0.10))->calculate();
+
+    expect($invoice->total_amount)->toBe(0.3);
+
+    expectInvoiceAddsUp($invoice);
+});
+
+it('calculates a zero-decimal currency', function () {
+    $invoice = invoiceWith(item(1500, 3)->taxByPercent(10))->currencyDecimals(0)->calculate();
+
+    expect($invoice->total_taxes)->toBeMinorUnits(450, 0)
+        ->and($invoice->total_amount)->toBeMinorUnits(4950, 0)
+        ->and($invoice->total_amount)->toBe(4950.0);
+
+    expectInvoiceAddsUp($invoice);
+});
+
+it('calculates a three-decimal currency', function () {
+    $line = item(1.234)->taxByPercent(5);
+    $invoice = invoiceWith($line)->currencyDecimals(3)->calculate();
+
+    expect($line->tax)->toBeMinorUnits(62, 3)
+        ->and($line->tax)->toBe(0.062)
+        ->and($invoice->total_amount)->toBeMinorUnits(1296, 3);
+
+    expectInvoiceAddsUp($invoice);
+});
+
+it('rounds a fractional quantity once per line', function () {
+    $line = item(9.99, 0.333);
+    $invoice = invoiceWith($line)->calculate();
+
+    expect($line->sub_total_price)->toBeMinorUnits(333)
+        ->and($invoice->total_amount)->toBeMinorUnits(333);
+
+    expectInvoiceAddsUp($invoice);
+});
+
+it('gives the same result when calculated again and rendered', function () {
+    $line = item(10.00)->taxByPercent(21);
+    $invoice = invoiceWith($line)->calculate()->calculate()->render();
+
+    expect($line->tax)->toBeMinorUnits(210)
+        ->and($line->sub_total_price)->toBeMinorUnits(1210)
+        ->and($invoice->total_taxes)->toBeMinorUnits(210)
+        ->and($invoice->total_amount)->toBeMinorUnits(1210)
+        ->and($invoice->table_columns)->toBe(5)
+        ->and($invoice->output)->toStartWith('%PDF');
+
+    expectInvoiceAddsUp($invoice);
+});
+
+it('does not apply the invoice discount twice', function () {
+    $invoice = invoiceWith(item(10.00))->totalDiscount(2)->calculate()->calculate();
+
+    expect($invoice->total_discount)->toBeMinorUnits(200)
+        ->and($invoice->total_amount)->toBeMinorUnits(800);
+
+    expectInvoiceAddsUp($invoice);
+});
+
+it('counts one column per optional item field', function () {
+    $invoice = invoiceWith(item(10.00)->units('h')->discount(1)->tax(1))->calculate();
+
+    expect($invoice->hasItemUnits)->toBeTrue()
+        ->and($invoice->hasItemDiscount)->toBeTrue()
+        ->and($invoice->hasItemTax)->toBeTrue()
+        ->and($invoice->table_columns)->toBe(Invoice::TABLE_COLUMNS + 3);
+
+    expectInvoiceAddsUp($invoice);
+});
+
+it('counts a zero-rated line as tax', function () {
+    $line = item(10.00)->taxByPercent(0);
+    $invoice = invoiceWith($line)->calculate();
+
+    expect($line->hasTax())->toBeTrue()
+        ->and($line->tax)->toBeMinorUnits(0)
+        ->and($invoice->hasItemTax)->toBeTrue()
+        ->and($invoice->hasItemOrInvoiceTax())->toBeTrue()
+        ->and($invoice->total_taxes)->toBeMinorUnits(0)
+        ->and($invoice->table_columns)->toBe(5);
+
+    expectInvoiceAddsUp($invoice);
+});
+
+it('rejects a zero-rated line next to an invoice rate', function () {
+    invoiceWith(item(10.00)->taxByPercent(0))->taxRate(21)->calculate();
+})->throws(ConflictingAdjustmentException::class);
+
+it('rejects tax on items and on the invoice', function () {
+    invoiceWith(item(10.00)->tax(1))->totalTaxes(2)->calculate();
+})->throws(ConflictingAdjustmentException::class);
+
+it('rejects discounts on items and on the invoice', function () {
+    invoiceWith(item(10.00)->discount(1))->totalDiscount(2)->calculate();
+})->throws(ConflictingAdjustmentException::class);
+
+it('rejects an item tax set twice', function () {
+    item(10.00)->taxByPercent(21)->tax(1);
+})->throws(ConflictingAdjustmentException::class);
+
+it('rejects an invoice tax set twice', function () {
+    invoiceWith(item(10.00))->taxRate(21)->totalTaxes(1);
+})->throws(ConflictingAdjustmentException::class);
+
+it('rejects an item discount set twice', function () {
+    item(10.00)->discountByPercent(10)->discount(1);
+})->throws(ConflictingAdjustmentException::class);
+
+it('rejects an invoice discount set twice', function () {
+    invoiceWith(item(10.00))->discountByPercent(10)->totalDiscount(1);
+})->throws(ConflictingAdjustmentException::class);
+
+it('rejects an invoice without a buyer', function () {
+    Invoice::make()->addItem(item(10.00))->validate();
+})->throws(InvalidInvoiceException::class);
+
+it('rejects an invoice without items', function () {
+    invoiceWith()->validate();
+})->throws(InvalidInvoiceException::class);
+
+it('rejects an item without a price', function () {
+    invoiceWith(Invoice::makeItem('Item'))->validate();
+})->throws(InvalidInvoiceException::class);
