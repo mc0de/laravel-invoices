@@ -27,3 +27,29 @@ it('does not leak state between resolved invoices', function () {
 it('creates items through the facade', function () {
     expect(InvoiceFacade::makeItem('a'))->toBeInstanceOf(InvoiceItem::class);
 });
+
+it('tolerates a config without seller attributes', function () {
+    config()->set('invoices.seller', ['class' => Seller::class]);
+
+    expect((new Seller)->custom_fields)->toBe([]);
+});
+
+it('reports a total amount only once calculated in automatic mode', function () {
+    $invoice = invoiceWith(InvoiceItem::make('Desk')->pricePerUnit(10));
+
+    expect($invoice->hasTotalAmount())->toBeFalse();
+
+    $invoice->calculate();
+
+    expect($invoice->hasTotalAmount())->toBeTrue();
+});
+
+it('reports a total amount once calculated in manual mode', function () {
+    $invoice = invoiceWith(InvoiceItem::make('Desk')->pricePerUnit(10)->total(10))
+        ->withoutCalculations()
+        ->withTotals(discount: 0, taxableAmount: 10, taxes: 0, total: 10);
+
+    $invoice->calculate();
+
+    expect($invoice->hasTotalAmount())->toBeTrue();
+});

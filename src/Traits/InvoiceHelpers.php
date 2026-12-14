@@ -345,6 +345,14 @@ trait InvoiceHelpers
     /**
      * @return bool
      */
+    public function hasTotalAmount()
+    {
+        return ! is_null($this->total_amount);
+    }
+
+    /**
+     * @return bool
+     */
     public function hasItemOrInvoiceTax()
     {
         if (! $this->isCalculated()) {

@@ -12,6 +12,6 @@ class Seller extends Party
      */
     public function __construct()
     {
-        parent::__construct(config('invoices.seller.attributes'));
+        parent::__construct(config('invoices.seller.attributes', []));
     }
 }
