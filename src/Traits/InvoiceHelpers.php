@@ -109,7 +109,7 @@ trait InvoiceHelpers
     }
 
     /**
-     * Treat every entered amount as gross: item prices, fixed discounts, fixed taxes and shipping include tax.
+     * Treat every entered amount as gross: item prices, fixed discounts and shipping include tax, and a fixed tax is the tax portion of a gross amount.
      *
      * @return $this
      */

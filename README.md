@@ -216,8 +216,8 @@ Invoice::make()
 │   └── shipping ->shipping(4.99, taxRate: 21)
 └── manual ->withoutCalculations(): every figure is yours
     ├── items: InvoiceItem->pricePerUnit()->quantity()->discountAmount()->taxAmount()->total()
-    ├── totals: ->withTotals(discount:, taxableAmount:, taxes:, total:)
-    └── checks: ->ensureTotalsAddUp() (throws) / ->totalsAddUp() (bool)
+    ├── totals: ->withTotals(discount:, taxableAmount:, taxes:, total:, shippingTax:)
+    └── optional checks: ->ensureTotalsAddUp() (throws) / ->totalsAddUp() (bool)
 ```
 
 All money is calculated in integer minor units (cents) using the configured `currency.decimals`, so totals add up to the last cent, also for non-whole quantities such as `0.333`. Calling `calculate()` (or rendering) more than once always gives the same result.
@@ -248,7 +248,18 @@ Invoice::make()
 - **Invoice discount with item taxes:** the discount is shared across the items in proportion to their amounts (remainder cents are allocated so the shares add up exactly), and each item's tax is worked out on its discounted amount. The discount therefore reduces the tax.
 - **Item totals:** an item's printed total (`sub_total_price`) is its amount after discount plus its tax in tax-excluded mode, and its gross amount as entered in tax-included mode.
 - **Taxable amount:** the "Taxable amount" row is shown whenever the invoice has any tax (item, invoice or shipping). It equals the total minus the taxes, so everything net, shipping included.
+- **Item tax column:** with a shared invoice discount, an item's tax is the tax on its discounted amount, so in tax-excluded mode the item tax column already reflects the item's share of the discount.
 - **Tax rate row:** with an invoice tax rate (`taxRate()`), the "Tax rate" row shows the invoice-level rate only. Shipping can have its own rate, which is never shown as a rate row; its tax is part of "Total taxes".
+
+#### Input rules and credit notes
+
+Discounts and taxes are entered as magnitudes and checked when calculating; a broken rule throws a `ConflictingAdjustmentException`:
+
+- Fixed amounts and percentages can never be negative. A discount percentage is at most 100; a tax percentage has no upper limit.
+- An item discount can never be larger than the item, and an invoice discount never larger than the items total.
+- In tax-included mode a fixed tax is part of the gross amount, so it can never be larger than that amount.
+
+For a credit note, enter negative prices (`pricePerUnit(-100)`). Discounts and fixed taxes then apply with the sign of the amount they adjust: on an item of −100, `discount(10)` gives −90 and `tax(21)` gives −21, and `discountByPercent(10)` on an invoice of −100 at 21% gives a taxable amount of −90.00, taxes of −18.90 and a total of −108.90. A credit note's discount figures are negative too. When an invoice mixes positive and negative items, an invoice discount is taken from the net items total, shared only across the positive items, and can never exceed them.
 
 ### Tax-included prices
 
@@ -263,7 +274,7 @@ $invoice = Invoice::make()
 // tax 2.10, taxable amount 10.00, total 12.10
 ```
 
-In this mode every amount you enter is gross: item prices, fixed discounts, fixed tax amounts (the tax portion of a gross amount) and shipping. Prices and item totals are printed as entered, and the invoice total is always exactly what you entered; rounding only moves cents between the taxable amount and the tax.
+In this mode every amount you enter is gross: item prices, fixed discounts and shipping include tax, and a fixed tax amount is the tax portion of a gross amount. Prices and item totals are printed as entered, and the invoice total is always exactly what you entered; rounding only moves cents between the taxable amount and the tax.
 
 To make it the default for all invoices set `prices_include_tax` to `true` in the config (it is `false` by default). `pricesIncludeTax(bool)` overrides the config per invoice, so `pricesIncludeTax(false)` forces tax-excluded prices. Manual mode ignores the flag.
 
@@ -296,15 +307,23 @@ $invoice = Invoice::make()
             ->taxAmount(39.90)
             ->total(229.90)
     )
-    ->withTotals(taxableAmount: 190.00, taxes: 39.90, total: 229.90)
-    ->ensureTotalsAddUp(); // throws InvalidInvoiceException when a figure is off
+    ->withTotals(discount: 10.00, taxableAmount: 190.00, taxes: 39.90, total: 229.90)
+    ->ensureTotalsAddUp(); // optional: throws InvalidInvoiceException when a figure is off
 
 return $invoice->stream();
 ```
 
-- Every item needs `total()` and the invoice needs a `total` (`withTotals(total: ...)`), otherwise an `InvalidInvoiceException` is thrown. Other figures are optional; a missing one hides its row.
-- `withTotals()` takes named arguments (`discount`, `taxableAmount`, `taxes`, `total`) and merges: only the arguments you give replace stored values.
-- `totalsAddUp()` returns a bool and `ensureTotalsAddUp()` throws an `InvalidInvoiceException` naming the first figure that does not match. They compare integer minor units: sum of item totals minus discount plus shipping equals the total; taxable amount plus taxes equals the total (when both are given); the sum of item taxes equals the taxes (when items carry taxes). In automatic mode both calculate first and always pass.
+- Every item needs `title()`, `pricePerUnit()` (the template prints it) and `total()`, and the invoice needs a `total` (`withTotals(total: ...)`), otherwise an `InvalidInvoiceException` is thrown. Other figures are optional; a missing one hides its row.
+- `withTotals()` takes named arguments (`discount`, `taxableAmount`, `taxes`, `total`, `shippingTax`) and merges: only the arguments you give replace stored values.
+- **Discount:** when items carry a discount (`discountAmount()`), `discount` is the sum of the item discounts, which are already inside the item totals. Otherwise `discount` is an invoice discount taken off the sum of the item totals.
+- **Taxed shipping:** `shipping()` is entered net, and its tax goes in `shippingTax`. `taxes` includes the shipping tax.
+- **Checks are opt-in.** Rendering prints your figures as given and never checks them. Call `totalsAddUp()` (returns a bool) or `ensureTotalsAddUp()` (throws an `InvalidInvoiceException` naming the first figure that does not match) when you want to verify them. They compare integer minor units, in this order:
+  1. `discount` equals the sum of the item discounts (when items carry discounts);
+  2. `total` equals the sum of the item totals, minus the invoice discount, plus shipping and `shippingTax`;
+  3. `taxes` equals the sum of the item taxes plus `shippingTax` (when items carry taxes or `shippingTax` is given);
+  4. `taxableAmount` plus `taxes` equals `total` (when both are given).
+
+  In automatic mode both calculate first and always pass.
 - Percentages and other calculation inputs (`taxRate()`, `totalTaxes()`, `discountByPercent()`, `totalDiscount()`, `taxByPercent()`, a shipping tax rate) cannot be used in manual mode, and `withTotals()` or an item `total()` cannot be used in automatic mode. Both throw a `ConflictingAdjustmentException` when rendering or calculating.
 
 ### Conditional building
@@ -334,8 +353,8 @@ All exceptions live in `Mc0de\Invoices\Exceptions`:
 | Exception | Thrown when |
 | --- | --- |
 | `InvoiceException` | Base class, extends `\Exception`, so an existing `catch (Exception $e)` keeps working. |
-| `InvalidInvoiceException` | Buyer, seller or items are missing, an item has no title or price, manual mode is missing an item total or the invoice total, or `ensureTotalsAddUp()` finds a figure that does not add up. |
-| `ConflictingAdjustmentException` | Tax or discount is set on both items and invoice, or set twice; an invoice discount is larger than the items; manual and automatic inputs are mixed. |
+| `InvalidInvoiceException` | Buyer, seller or items are missing, an item has no title or price, manual mode is missing an item total or the invoice total, or `ensureTotalsAddUp()` finds a figure that does not add up. `calculate()` validates first, so this is thrown before any calculation. |
+| `ConflictingAdjustmentException` | Tax or discount is set on both items and invoice, or set twice; a discount or tax is negative or a discount percentage is above 100; a discount is larger than its item or the items; a tax-included fixed tax is larger than its gross amount; manual and automatic inputs are mixed. |
 | `InvalidLogoException` | The logo file is missing, is not an image, or is a URL or non-image data URI. |
 
 ```php
@@ -501,14 +520,14 @@ Almost every configuration value can be overrided dynamically by methods.
 - totalDiscount(float $amount, bool $byPercent = false) - invoice discount, fixed amount by default
 - shipping(float $amount, ?float $taxRate = null) - shipping amount with optional own tax rate
 - pricesIncludeTax(bool $include = true) - entered amounts include tax, overrides `prices_include_tax` config
-- calculate() - calculates results from inputs (also done automatically on render), safe to call repeatedly
+- calculate() - validates, then calculates results from inputs (also done automatically on render), safe to call repeatedly
 - validate() - checks buyer, seller and items
 
 #### Manual mode
 - withoutCalculations() - switch to manual mode, all figures come from you
-- withTotals(?float $discount, ?float $taxableAmount, ?float $taxes, ?float $total) - invoice figures, named arguments, merges
-- totalsAddUp() - bool, whether the figures add up to the cent
-- ensureTotalsAddUp() - throws `InvalidInvoiceException` naming the first figure that does not add up
+- withTotals(?float $discount, ?float $taxableAmount, ?float $taxes, ?float $total, ?float $shippingTax) - invoice figures, named arguments, merges
+- totalsAddUp() - bool, whether the figures add up to the cent (optional check, never run on render)
+- ensureTotalsAddUp() - throws `InvalidInvoiceException` naming the first figure that does not add up (optional check, never run on render)
 
 #### Serial number
 - series(string)
@@ -568,11 +587,16 @@ Breaking changes from 4.x and earlier 5.x pre-releases:
 - **Exceptions:** the package throws `Mc0de\Invoices\Exceptions\*` instead of plain `\Exception`. They all extend `InvoiceException`, which extends `\Exception`, so existing `catch (Exception $e)` blocks still work. See [Exceptions](#exceptions).
 - **`PricingService` is removed.** Calculation lives in internal classes; use `calculate()` on the invoice if you need the results before rendering.
 - **Removed calculation methods:** `InvoiceItem::calculate*` and the invoice `calculate*` helpers as well as `applyColspan()` are gone. `Invoice::calculate()` stays and is idempotent.
-- **Removed public properties:** `$sequence`, `$filename` and `$discount_percentage` are no longer public. Use `getSequence()` and `getFilename()`.
+- **Removed public properties:** `$sequence`, `$filename` and `$discount_percentage` are no longer public. Use `getSequence()` and `getFilename()`. `InvoiceItem::$tax_percentage` and `InvoiceItem::$discount_percentage` are removed; use `getTaxInput()` / `isTaxPercentage()` and `getDiscountInput()` / `isDiscountPercentage()`.
+- **A zero counts as set:** `hasTax()` and `hasDiscount()` are true for `taxByPercent(0)` or `discount(0)`, so `taxByPercent(0)` on an item plus `taxRate()` on the invoice throws a `ConflictingAdjustmentException`.
+- **`render()` no longer caches:** every call renders the PDF again from the current figures.
+- **Cents may shift compared to 4.x:** every amount is now rounded once per item, half away from zero, in integer minor units, so a total can differ by a cent from what 4.x printed. The new figures always add up.
+- **Input rules and credit notes:** negative discounts or taxes, discount percentages above 100 and discounts larger than their item or the items now throw a `ConflictingAdjustmentException`. Credit notes use negative prices, and discounts and fixed taxes follow their sign. See [Input rules and credit notes](#input-rules-and-credit-notes).
+- **`calculate()` validates first,** so a missing buyer, item title or price throws an `InvalidInvoiceException` instead of failing during the calculation.
 - **`INVOICES_PATH` constant is removed** from the service provider.
 - **Overrides are removed in favour of manual mode:** `overrideTotals()`, `taxableAmount()`, `totalAmount()` and `InvoiceItem::subTotalPrice()` no longer exist. Use `withoutCalculations()`, `withTotals()` and item `total()`, see [Manual mode](#manual-mode). Manual and automatic modes never mix: mixing them throws a `ConflictingAdjustmentException`.
 - **`Seller` now extends `Party`** and fills its attributes from `invoices.seller.attributes` in its constructor.
-- **`invoice` container binding is no longer shared.** Every resolve of `app('invoice')` (and every facade call) gives a fresh instance, so no state or cached PDF leaks between calls.
+- **`invoice` container binding is no longer shared.** Every resolve of `app('invoice')` and every call through the `Invoice` facade gives a fresh instance, so no state or cached PDF leaks between calls. Chain calls on the instance a facade call returns (`Invoice::make()->...`) rather than making separate facade calls.
 - **"Taxable amount" row:** shown whenever the invoice has any tax (item, invoice or shipping), and it now includes shipping. Previously it only showed with an invoice tax rate.
 - **Invoice discounts with item taxes now reduce the tax.** The discount is shared across the items and taxes are worked out on the discounted amounts.
 - **Shipping can be taxed:** `shipping($amount, $taxRate)`. Without a rate it stays untaxed as before.
