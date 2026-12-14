@@ -268,8 +268,8 @@ trait InvoiceHelpers
     /**
      * Get the logo as a data URI.
      *
-     * The logo must be a local file path or an image data URI. Remote URLs are
-     * never fetched, and the path must come from the developer, not from user input.
+     * The logo must be a plain local file path or an image data URI. Anything with a
+     * URL scheme (http, ftp, phar, ...) is rejected, and the path must come from the developer, not from user input.
      *
      * @return string
      *
@@ -279,9 +279,9 @@ trait InvoiceHelpers
     {
         $logo = (string) $this->logo;
 
-        if (str_starts_with($logo, 'data:')) {
-            if (! str_starts_with($logo, 'data:image/')) {
-                throw InvalidLogoException::notAnImage($logo);
+        if (stripos($logo, 'data:') === 0) {
+            if (stripos($logo, 'data:image/') !== 0) {
+                throw InvalidLogoException::notAnImage($this->describeDataUri($logo));
             }
 
             return $logo;
@@ -290,11 +290,14 @@ trait InvoiceHelpers
         return $this->logoFileToDataUri($logo);
     }
 
+    private function describeDataUri(string $dataUri): string
+    {
+        return substr($dataUri, 0, 40).(strlen($dataUri) > 40 ? '...' : '');
+    }
+
     private function logoFileToDataUri(string $path): string
     {
-        $isRemote = str_starts_with($path, 'http://') || str_starts_with($path, 'https://');
-
-        if ($isRemote || ! is_file($path)) {
+        if (preg_match('#^[a-z][a-z0-9+.-]*://#i', $path) === 1 || ! is_file($path)) {
             throw InvalidLogoException::notFound($path);
         }
 
@@ -304,7 +307,13 @@ trait InvoiceHelpers
             throw InvalidLogoException::notAnImage($path);
         }
 
-        return 'data:'.$mimeType.';base64,'.base64_encode((string) file_get_contents($path));
+        $contents = file_get_contents($path);
+
+        if ($contents === false) {
+            throw InvalidLogoException::notFound($path);
+        }
+
+        return 'data:'.$mimeType.';base64,'.base64_encode($contents);
     }
 
     /**

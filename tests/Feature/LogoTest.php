@@ -43,4 +43,22 @@ it('rejects a data uri that is not an image', function () {
 it('does not fetch remote logo urls', function (string $url) {
     expect(fn () => Invoice::make()->logo($url)->getLogo())
         ->toThrow(InvalidLogoException::class, 'not found');
-})->with(['https://example.com/logo.png', 'http://example.com/logo.png']);
+})->with([
+    'https://example.com/logo.png',
+    'http://example.com/logo.png',
+    'HTTPS://example.com/logo.png',
+    'ftp://example.com/logo.png',
+    'phar:///tmp/logo.phar/logo.png',
+    'file:///etc/hosts',
+]);
+
+it('accepts an image data uri in any letter case unchanged', function () {
+    expect(Invoice::make()->logo('DATA:IMAGE/png;base64,AAAA')->getLogo())->toBe('DATA:IMAGE/png;base64,AAAA');
+});
+
+it('does not put a whole data uri in the exception message', function () {
+    $uri = 'data:text/plain;base64,'.str_repeat('A', 500);
+
+    expect(fn () => Invoice::make()->logo($uri)->getLogo())
+        ->toThrow(fn (InvalidLogoException $e) => expect(strlen($e->getMessage()))->toBeLessThan(120));
+});
