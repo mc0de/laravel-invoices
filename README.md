@@ -18,7 +18,9 @@ Invoice file can be stored, downloaded, streamed on any of the filesystems you h
 - Taxes - fixed or rate - for item or for invoice
 - Discounts - fixed or by percentage - for item or for invoice
 - Shipping - add shipping price to your invoices
-- Automatic calculation - provide minimal set of information, or calculate yourself and provide what to print
+- Automatic calculation - provide minimal set of information, or calculate yourself and provide what to print (manual mode)
+- Tax-included prices - opt-in, the tax is worked out from the price you enter
+- Exact money - integer minor units internally, honours the configured number of decimals
 - Due date
 - Easy to customize currency format
 - Serial numbers as you like it
@@ -201,6 +203,151 @@ $item = Invoice::makeItem('Your service or product title')->pricePerUnit(9.99);
 return Invoice::make()->buyer($customer)->addItem($item)->stream();
 ```
 
+## Calculation modes
+
+An invoice is either **automatic** (default) or **manual**. The two never mix.
+
+```
+Invoice::make()
+├── automatic (default): the package calculates every figure
+│   ├── tax excluded (default): per item ->taxByPercent() / per invoice ->taxRate()
+│   ├── tax included ->pricesIncludeTax(): per item / per invoice
+│   ├── discount: per item ->discountByPercent() / ->discountAmount(); per invoice ->discountByPercent() (shared across item-taxed items)
+│   └── shipping ->shipping(4.99, taxRate: 21)
+└── manual ->withoutCalculations(): every figure is yours
+    ├── items: InvoiceItem->pricePerUnit()->quantity()->discountAmount()->taxAmount()->total()
+    ├── totals: ->withTotals(discount:, taxableAmount:, taxes:, total:)
+    └── checks: ->ensureTotalsAddUp() (throws) / ->totalsAddUp() (bool)
+```
+
+All money is calculated in integer minor units (cents) using the configured `currency.decimals`, so totals add up to the last cent, also for non-whole quantities such as `0.333`. Calling `calculate()` (or rendering) more than once always gives the same result.
+
+### Taxes and discounts
+
+Tax and discount can be set on every item or on the invoice, never on both at once. Setting either twice on the same item or invoice throws a `ConflictingAdjustmentException`. A zero counts as set: `taxByPercent(0)` is a real zero-rated tax line.
+
+```php
+use Mc0de\Invoices\Invoice;
+use Mc0de\Invoices\Classes\Buyer;
+use Mc0de\Invoices\Classes\InvoiceItem;
+
+// Tax on items (different rates per item)
+Invoice::make()
+    ->buyer(new Buyer(['name' => 'John Doe']))
+    ->addItem(InvoiceItem::make('Book')->pricePerUnit(10)->taxByPercent(9))
+    ->addItem(InvoiceItem::make('Pen')->pricePerUnit(2.5)->quantity(4)->taxByPercent(21)->discountByPercent(10));
+
+// Tax and discount on the invoice
+Invoice::make()
+    ->buyer(new Buyer(['name' => 'John Doe']))
+    ->taxRate(21)            // or ->totalTaxes(5.00) for a fixed amount
+    ->discountByPercent(10)  // or ->totalDiscount(5.00) for a fixed amount
+    ->addItem(InvoiceItem::make('Service')->pricePerUnit(100));
+```
+
+- **Invoice discount with item taxes:** the discount is shared across the items in proportion to their amounts (remainder cents are allocated so the shares add up exactly), and each item's tax is worked out on its discounted amount. The discount therefore reduces the tax.
+- **Item totals:** an item's printed total (`sub_total_price`) is its amount after discount plus its tax in tax-excluded mode, and its gross amount as entered in tax-included mode.
+- **Taxable amount:** the "Taxable amount" row is shown whenever the invoice has any tax (item, invoice or shipping). It equals the total minus the taxes, so everything net, shipping included.
+- **Tax rate row:** with an invoice tax rate (`taxRate()`), the "Tax rate" row shows the invoice-level rate only. Shipping can have its own rate, which is never shown as a rate row; its tax is part of "Total taxes".
+
+### Tax-included prices
+
+By default prices are net and tax is added on top. When you want to enter the final price (tax included) switch the invoice to tax-included mode and the package works the tax out of the price:
+
+```php
+$invoice = Invoice::make()
+    ->buyer(new Buyer(['name' => 'John Doe']))
+    ->pricesIncludeTax()
+    ->addItem(InvoiceItem::make('Service')->pricePerUnit(12.10)->taxByPercent(21));
+
+// tax 2.10, taxable amount 10.00, total 12.10
+```
+
+In this mode every amount you enter is gross: item prices, fixed discounts, fixed tax amounts (the tax portion of a gross amount) and shipping. Prices and item totals are printed as entered, and the invoice total is always exactly what you entered; rounding only moves cents between the taxable amount and the tax.
+
+To make it the default for all invoices set `prices_include_tax` to `true` in the config (it is `false` by default). `pricesIncludeTax(bool)` overrides the config per invoice, so `pricesIncludeTax(false)` forces tax-excluded prices. Manual mode ignores the flag.
+
+### Shipping
+
+```php
+$invoice->shipping(4.99);                  // untaxed
+$invoice->shipping(4.99, taxRate: 21);     // taxed at 21%
+```
+
+Shipping follows the invoice's mode (gross in tax-included mode). Shipping tax is part of "Total taxes". `shipping_amount` shows the amount as entered.
+
+### Manual mode
+
+If you calculate everything yourself, call `withoutCalculations()` and give the figures to print. The package does no arithmetic on them.
+
+```php
+use Mc0de\Invoices\Invoice;
+use Mc0de\Invoices\Classes\Buyer;
+use Mc0de\Invoices\Classes\InvoiceItem;
+
+$invoice = Invoice::make()
+    ->buyer(new Buyer(['name' => 'John Doe']))
+    ->withoutCalculations()
+    ->addItem(
+        InvoiceItem::make('Consulting')
+            ->pricePerUnit(100)
+            ->quantity(2)
+            ->discountAmount(10)
+            ->taxAmount(39.90)
+            ->total(229.90)
+    )
+    ->withTotals(taxableAmount: 190.00, taxes: 39.90, total: 229.90)
+    ->ensureTotalsAddUp(); // throws InvalidInvoiceException when a figure is off
+
+return $invoice->stream();
+```
+
+- Every item needs `total()` and the invoice needs a `total` (`withTotals(total: ...)`), otherwise an `InvalidInvoiceException` is thrown. Other figures are optional; a missing one hides its row.
+- `withTotals()` takes named arguments (`discount`, `taxableAmount`, `taxes`, `total`) and merges: only the arguments you give replace stored values.
+- `totalsAddUp()` returns a bool and `ensureTotalsAddUp()` throws an `InvalidInvoiceException` naming the first figure that does not match. They compare integer minor units: sum of item totals minus discount plus shipping equals the total; taxable amount plus taxes equals the total (when both are given); the sum of item taxes equals the taxes (when items carry taxes). In automatic mode both calculate first and always pass.
+- Percentages and other calculation inputs (`taxRate()`, `totalTaxes()`, `discountByPercent()`, `totalDiscount()`, `taxByPercent()`, a shipping tax rate) cannot be used in manual mode, and `withTotals()` or an item `total()` cannot be used in automatic mode. Both throw a `ConflictingAdjustmentException` when rendering or calculating.
+
+### Conditional building
+
+`Invoice` and `InvoiceItem` use Laravel's `Conditionable` trait, so `when()` and `unless()` are available:
+
+```php
+$invoice = Invoice::make()
+    ->buyer($customer)
+    ->when($order->isPaid(), fn (Invoice $invoice) => $invoice->status(__('invoices::invoice.paid')))
+    ->unless($order->isTaxFree(), fn (Invoice $invoice) => $invoice->taxRate(21));
+```
+
+### Logo
+
+`logo()` accepts a local file path or an image data URI (`data:image/...`). `getLogo()` returns the logo as a data URI, so the template never depends on paths.
+
+- The file must exist and be an image; a data URI must start with `data:image/`.
+- Remote URLs and any other `scheme://` value (`http://`, `https://`, `ftp://`, `phar://`...) are rejected with an `InvalidLogoException`. The package never fetches anything remotely.
+- The path must come from your code, never from user input.
+- DomPDF may not render SVG logos; prefer PNG or JPEG.
+
+### Exceptions
+
+All exceptions live in `Mc0de\Invoices\Exceptions`:
+
+| Exception | Thrown when |
+| --- | --- |
+| `InvoiceException` | Base class, extends `\Exception`, so an existing `catch (Exception $e)` keeps working. |
+| `InvalidInvoiceException` | Buyer, seller or items are missing, an item has no title or price, manual mode is missing an item total or the invoice total, or `ensureTotalsAddUp()` finds a figure that does not add up. |
+| `ConflictingAdjustmentException` | Tax or discount is set on both items and invoice, or set twice; an invoice discount is larger than the items; manual and automatic inputs are mixed. |
+| `InvalidLogoException` | The logo file is missing, is not an image, or is a URL or non-image data URI. |
+
+```php
+use Mc0de\Invoices\Exceptions\InvoiceException;
+
+try {
+    return $invoice->stream();
+} catch (InvoiceException $e) {
+    report($e);
+}
+```
+
 ## Templates
 
 After publishing assets you can modify or make your own template for invoices.
@@ -285,6 +432,16 @@ return [
 
     'disk' => 'local',
 
+    /**
+     * Whether item prices already include tax.
+     *
+     * By default prices are tax excluded and tax is added on top.
+     * Set to true to treat prices as gross and back the tax out of them.
+     * Invoice::pricesIncludeTax() overrides this per invoice.
+     * Ignored when using Invoice::withoutCalculations().
+     */
+    'prices_include_tax' => false,
+
     'seller' => [
         /**
          * Class used in templates via $invoice->seller
@@ -331,19 +488,32 @@ Almost every configuration value can be overrided dynamically by methods.
 - setCustomData(mixed) - allows user to attach additional data to invoice
 - getCustomData() - retrieves additional data to use in template
 - template(string)
-- logo(string) - path to logo
-- getLogo() - returns base64 encoded image, used in template to avoid path issues
+- logo(string) - local file path or `data:image/` URI, see [Logo](#logo)
+- getLogo() - returns the logo as a data URI, used in template to avoid path issues
 - filename(string) - overrides automatic filename
-- taxRate(float)
-- shipping(float) - shipping amount
-- **totalDiscount(float) - If not provided calculates itself**
-- **totalTaxes(float) - If not provided calculates itself**
-- **totalAmount(float) - If not provided calculates itself**
-- **taxableAmount(float) - If not provided calculates itself**
+- getFilename() - custom filename or the generated one, always ends in `.pdf`
+- when($condition, callable) / unless($condition, callable) - apply changes conditionally
+
+#### Taxes, discounts and shipping
+- taxRate(float) - invoice tax by percent
+- totalTaxes(float $amount, bool $byPercent = false) - invoice tax, fixed amount by default
+- discountByPercent(float) - invoice discount by percent
+- totalDiscount(float $amount, bool $byPercent = false) - invoice discount, fixed amount by default
+- shipping(float $amount, ?float $taxRate = null) - shipping amount with optional own tax rate
+- pricesIncludeTax(bool $include = true) - entered amounts include tax, overrides `prices_include_tax` config
+- calculate() - calculates results from inputs (also done automatically on render), safe to call repeatedly
+- validate() - checks buyer, seller and items
+
+#### Manual mode
+- withoutCalculations() - switch to manual mode, all figures come from you
+- withTotals(?float $discount, ?float $taxableAmount, ?float $taxes, ?float $total) - invoice figures, named arguments, merges
+- totalsAddUp() - bool, whether the figures add up to the cent
+- ensureTotalsAddUp() - throws `InvalidInvoiceException` naming the first figure that does not add up
 
 #### Serial number
 - series(string)
 - sequence(int)
+- getSequence() - returns the padded sequence, for ex. 00001
 - delimiter(string)
 - sequencePadding(int)
 - serialNumberFormat(string)
@@ -371,7 +541,7 @@ Almost every configuration value can be overrided dynamically by methods.
 #### File
 - stream() - opens invoice in browser
 - download() - offers to download invoice
-- save($disk) - saves invoice to storage, use ->filename() for filename
+- save($disk) - saves invoice to storage, use ->filename() for filename, see `getFilename()`
 - url() - return url of saved invoice
 - toHtml() - render html view instead of pdf
 
@@ -384,9 +554,30 @@ Almost every configuration value can be overrided dynamically by methods.
 - pricePerUnit(float)
 - discount(float) - discount in currency
 - discountByPercent(float) - discount by percents discountByPercent(15) means 15%
-- tax(float)
+- discountAmount(float) - same as `discount()`, fixed discount in currency
+- tax(float) - tax in currency
+- taxAmount(float) - same as `tax()`, fixed tax in currency
 - taxByPercent(float)
-- **subTotalPrice(float) - If not provided calculates itself**
+- total(float) - item total, only for manual mode (`withoutCalculations()`)
+- when($condition, callable) / unless($condition, callable) - apply changes conditionally
+
+## Upgrading to 5.x
+
+Breaking changes from 4.x and earlier 5.x pre-releases:
+
+- **Exceptions:** the package throws `Mc0de\Invoices\Exceptions\*` instead of plain `\Exception`. They all extend `InvoiceException`, which extends `\Exception`, so existing `catch (Exception $e)` blocks still work. See [Exceptions](#exceptions).
+- **`PricingService` is removed.** Calculation lives in internal classes; use `calculate()` on the invoice if you need the results before rendering.
+- **Removed calculation methods:** `InvoiceItem::calculate*` and the invoice `calculate*` helpers as well as `applyColspan()` are gone. `Invoice::calculate()` stays and is idempotent.
+- **Removed public properties:** `$sequence`, `$filename` and `$discount_percentage` are no longer public. Use `getSequence()` and `getFilename()`.
+- **`INVOICES_PATH` constant is removed** from the service provider.
+- **Overrides are removed in favour of manual mode:** `overrideTotals()`, `taxableAmount()`, `totalAmount()` and `InvoiceItem::subTotalPrice()` no longer exist. Use `withoutCalculations()`, `withTotals()` and item `total()`, see [Manual mode](#manual-mode). Manual and automatic modes never mix: mixing them throws a `ConflictingAdjustmentException`.
+- **`Seller` now extends `Party`** and fills its attributes from `invoices.seller.attributes` in its constructor.
+- **`invoice` container binding is no longer shared.** Every resolve of `app('invoice')` (and every facade call) gives a fresh instance, so no state or cached PDF leaks between calls.
+- **"Taxable amount" row:** shown whenever the invoice has any tax (item, invoice or shipping), and it now includes shipping. Previously it only showed with an invoice tax rate.
+- **Invoice discounts with item taxes now reduce the tax.** The discount is shared across the items and taxes are worked out on the discounted amounts.
+- **Shipping can be taxed:** `shipping($amount, $taxRate)`. Without a rate it stays untaxed as before.
+- **Logo:** only local paths and `data:image/` URIs are accepted, remote URLs are rejected with an `InvalidLogoException`.
+- **Tax-included prices are opt-in:** set `prices_include_tax` in the config or call `pricesIncludeTax()`. Republish your config (or add the key) if you want to use it; the default `false` keeps the old behaviour.
 
 ## Testing
 
