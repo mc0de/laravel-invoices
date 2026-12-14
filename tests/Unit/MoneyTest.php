@@ -49,3 +49,9 @@ it('multiplies like exact integer arithmetic', function (float $quantity) {
         expect(Money::multiply($price, $quantity))->toBe($exact);
     }
 })->with([0.35, 0.7, 1.15, 2.55, 0.333, 2.75]);
+
+it('gives the sign of an amount, counting zero as positive', function () {
+    expect(Money::signOf(-1))->toBe(-1)
+        ->and(Money::signOf(0))->toBe(1)
+        ->and(Money::signOf(5))->toBe(1);
+});

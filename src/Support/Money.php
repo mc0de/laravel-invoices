@@ -45,11 +45,26 @@ final class Money
     }
 
     /**
+     * -1 for a negative (credit) amount, otherwise 1.
+     */
+    public static function signOf(int $minor): int
+    {
+        if ($minor < 0) {
+            return -1;
+        }
+
+        return 1;
+    }
+
+    /**
      * Split a total proportionally to the weights using the largest remainder method.
      *
      * Ties on the remainder go to the larger weight, then to the earlier key.
+     * Each total × weight product must fit in PHP_INT_MAX (about 9.2 × 10^18), which
+     * holds for amounts up to the billions in minor units.
      *
-     * @param  array<int,int>  $weights
+     * @param  int  $total  Non-negative amount to split.
+     * @param  array<int,int>  $weights  Non-negative weights.
      * @return array<int,int>
      */
     public static function allocate(int $total, array $weights): array

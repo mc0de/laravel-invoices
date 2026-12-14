@@ -3,6 +3,7 @@
 namespace Mc0de\Invoices\Calculation;
 
 use Mc0de\Invoices\Classes\InvoiceItem;
+use Mc0de\Invoices\Exceptions\ConflictingAdjustmentException;
 use Mc0de\Invoices\Support\Money;
 
 /**
@@ -17,6 +18,8 @@ final class ItemCalculator
 
     /**
      * The item total after the item discount, and that discount.
+     *
+     * @throws ConflictingAdjustmentException
      */
     public function amountOf(InvoiceItem $item): ItemAmounts
     {
@@ -27,18 +30,24 @@ final class ItemCalculator
     }
 
     /**
-     * The item tax on the given base; zero when the item has no tax.
+     * The item tax on its amount less its share of the invoice discount; zero when the item has no tax.
+     *
+     * @param  int  $amount  Item total after the item discount.
+     * @param  int  $discountShare  The item's share of the invoice discount, with the sign of the amount.
+     *
+     * @throws ConflictingAdjustmentException
      */
-    public function taxOf(InvoiceItem $item, int $taxBase): int
+    public function taxOf(InvoiceItem $item, int $amount, int $discountShare): int
     {
         $tax = $item->getTaxInput();
+        $taxBase = $amount - $discountShare;
 
         if ($tax === null) {
             return 0;
         }
 
         if (! $item->isTaxPercentage()) {
-            return Money::toMinor($tax, $this->decimals);
+            return $this->fixedTaxOf($item, $tax, $amount, $taxBase);
         }
 
         if ($this->pricesIncludeTax) {
@@ -70,6 +79,11 @@ final class ItemCalculator
         return Money::multiply($unitPrice, $item->quantity);
     }
 
+    /**
+     * The item discount, with the sign of the item total: it always reduces the item's magnitude.
+     *
+     * @throws ConflictingAdjustmentException
+     */
     private function discountOf(InvoiceItem $item, int $total): int
     {
         $discount = $item->getDiscountInput();
@@ -82,6 +96,28 @@ final class ItemCalculator
             return Money::percentOf($total, $discount);
         }
 
-        return Money::toMinor($discount, $this->decimals);
+        $magnitude = Money::toMinor($discount, $this->decimals);
+
+        if ($magnitude > abs($total)) {
+            throw ConflictingAdjustmentException::discountExceedsItem((string) $item->title);
+        }
+
+        return Money::signOf($total) * $magnitude;
+    }
+
+    /**
+     * A fixed tax as entered, with the sign of the item amount; in tax-inclusive mode it is part of the gross base.
+     *
+     * @throws ConflictingAdjustmentException
+     */
+    private function fixedTaxOf(InvoiceItem $item, float $tax, int $amount, int $taxBase): int
+    {
+        $magnitude = Money::toMinor($tax, $this->decimals);
+
+        if ($this->pricesIncludeTax && $magnitude > abs($taxBase)) {
+            throw ConflictingAdjustmentException::taxExceedsItem((string) $item->title);
+        }
+
+        return Money::signOf($amount) * $magnitude;
     }
 }

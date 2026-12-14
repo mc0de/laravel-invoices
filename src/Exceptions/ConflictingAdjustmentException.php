@@ -35,6 +35,44 @@ final class ConflictingAdjustmentException extends InvoiceException
         return new self('Invoice: discount is larger than the items total.');
     }
 
+    public static function discountExceedsItem(string $title): self
+    {
+        return new self("InvoiceItem: discount is larger than the item total for \"{$title}\".");
+    }
+
+    /**
+     * A fixed tax in tax-inclusive mode is part of the gross items total, so it cannot be larger.
+     */
+    public static function taxExceedsItems(): self
+    {
+        return new self('Invoice: tax is larger than the items total.');
+    }
+
+    /**
+     * A fixed tax in tax-inclusive mode is part of the gross item total, so it cannot be larger.
+     */
+    public static function taxExceedsItem(string $title): self
+    {
+        return new self("InvoiceItem: tax is larger than the item total for \"{$title}\".");
+    }
+
+    /**
+     * @param  string  $owner  Either 'Invoice' or 'InvoiceItem'.
+     * @param  string  $input  The adjustment, such as 'discount', 'tax' or 'shipping tax rate'.
+     */
+    public static function negativeAdjustment(string $owner, string $input): self
+    {
+        return new self("{$owner}: {$input} cannot be negative.");
+    }
+
+    /**
+     * @param  string  $owner  Either 'Invoice' or 'InvoiceItem'.
+     */
+    public static function percentageOutOfRange(string $owner, float $percentage): self
+    {
+        return new self("{$owner}: discount percentage must be between 0 and 100, {$percentage} given.");
+    }
+
     /**
      * @param  string  $input  The calculation input given to an invoice without calculations.
      */

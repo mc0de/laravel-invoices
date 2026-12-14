@@ -23,6 +23,7 @@ final class InvoiceCalculator
     {
         $this->assertNoManualFigures($invoice);
         $this->assertNoConflicts($invoice);
+        $this->assertValidAdjustments($invoice);
 
         $this->decimals = $invoice->currency_decimals;
 
@@ -30,7 +31,7 @@ final class InvoiceCalculator
 
         $itemCalculator = new ItemCalculator($this->decimals, $invoice->arePricesTaxInclusive());
         $amounts = $this->itemAmountsOf($invoice, $itemCalculator);
-        $discount = $this->invoiceDiscountOf($invoice, $this->sumOf($amounts));
+        $discount = $this->invoiceDiscountOf($invoice, $amounts);
         $shares = $this->discountSharesOf($invoice, $discount, $amounts);
         $items = $this->calculateItems($invoice, $itemCalculator, $amounts, $shares);
 
@@ -106,6 +107,45 @@ final class InvoiceCalculator
     }
 
     /**
+     * Adjustments are magnitudes: never negative, and a discount percentage is at most 100.
+     *
+     * @throws ConflictingAdjustmentException
+     */
+    private function assertValidAdjustments(Invoice $invoice): void
+    {
+        $this->assertValidDiscount('Invoice', $invoice->getDiscountInput(), $invoice->isDiscountPercentage());
+        $this->assertNotNegative('Invoice', 'tax', $invoice->getTaxInput());
+        $this->assertNotNegative('Invoice', 'shipping tax rate', $invoice->getShippingTaxRate());
+
+        foreach ($invoice->items as $item) {
+            $this->assertValidDiscount('InvoiceItem', $item->getDiscountInput(), $item->isDiscountPercentage());
+            $this->assertNotNegative('InvoiceItem', 'tax', $item->getTaxInput());
+        }
+    }
+
+    /**
+     * @throws ConflictingAdjustmentException
+     */
+    private function assertValidDiscount(string $owner, ?float $discount, bool $isPercentage): void
+    {
+        $this->assertNotNegative($owner, 'discount', $discount);
+
+        if ($isPercentage && $discount > 100) {
+            throw ConflictingAdjustmentException::percentageOutOfRange($owner, (float) $discount);
+        }
+    }
+
+    /**
+     * @throws ConflictingAdjustmentException
+     */
+    private function assertNotNegative(string $owner, string $input, ?float $amount): void
+    {
+        if ($amount !== null && $amount < 0) {
+            throw ConflictingAdjustmentException::negativeAdjustment($owner, $input);
+        }
+    }
+
+    /**
      * Each item's amount before tax, keyed like the items.
      *
      * @return array<int, ItemAmounts>
@@ -132,26 +172,80 @@ final class InvoiceCalculator
     /**
      * Share an invoice discount across item-taxed items, so each item's tax is on its discounted amount.
      *
-     * Shares add up to the discount exactly; without item taxes every share is zero.
+     * Shares add up to the discount exactly and carry its sign; without item taxes every share is zero.
      *
+     * @param  int  $discount  The invoice discount, with the sign of the items.
      * @param  array<int, ItemAmounts>  $amounts
      * @return array<int, int>
-     *
-     * @throws ConflictingAdjustmentException
      */
     private function discountSharesOf(Invoice $invoice, int $discount, array $amounts): array
     {
-        $weights = array_map(fn (ItemAmounts $item): int => max(0, $item->amount), $amounts);
+        if (! $invoice->hasItemTax || $discount === 0) {
+            return array_map(fn (ItemAmounts $item): int => 0, $amounts);
+        }
 
-        if (! $invoice->hasItemTax || $discount <= 0) {
+        $sign = $this->itemsSignOf($amounts);
+
+        if ($sign === 0) {
+            return $this->mixedItemsSharesOf($discount, $amounts);
+        }
+
+        $magnitudes = array_map(fn (ItemAmounts $item): int => abs($item->amount), $amounts);
+        $shares = Money::allocate(abs($discount), $magnitudes);
+
+        return array_map(fn (int $share): int => $sign * $share, $shares);
+    }
+
+    /**
+     * Positive and credit items together: only the positive items carry the discount.
+     *
+     * A negative discount (a percentage of a negative net total) is not shared.
+     *
+     * @param  array<int, ItemAmounts>  $amounts
+     * @return array<int, int>
+     */
+    private function mixedItemsSharesOf(int $discount, array $amounts): array
+    {
+        $weights = $this->positiveAmountsOf($amounts);
+
+        if ($discount < 0) {
             return array_map(fn (int $weight): int => 0, $weights);
         }
 
-        if ($discount > array_sum($weights)) {
-            throw ConflictingAdjustmentException::discountExceedsItems();
+        return Money::allocate($discount, $weights);
+    }
+
+    /**
+     * Each item's amount, with credit items counted as zero.
+     *
+     * @param  array<int, ItemAmounts>  $amounts
+     * @return array<int, int>
+     */
+    private function positiveAmountsOf(array $amounts): array
+    {
+        return array_map(fn (ItemAmounts $item): int => max(0, $item->amount), $amounts);
+    }
+
+    /**
+     * 1 when no item is negative, -1 when no item is positive (a credit note), 0 when both occur.
+     *
+     * @param  array<int, ItemAmounts>  $amounts
+     * @return -1|0|1
+     */
+    private function itemsSignOf(array $amounts): int
+    {
+        $hasPositive = array_filter($amounts, fn (ItemAmounts $item): bool => $item->amount > 0) !== [];
+        $hasNegative = array_filter($amounts, fn (ItemAmounts $item): bool => $item->amount < 0) !== [];
+
+        if ($hasPositive && $hasNegative) {
+            return 0;
         }
 
-        return Money::allocate($discount, $weights);
+        if ($hasNegative) {
+            return -1;
+        }
+
+        return 1;
     }
 
     /**
@@ -167,7 +261,7 @@ final class InvoiceCalculator
 
         foreach ($invoice->items as $key => $item) {
             $itemAmounts = $amounts[$key];
-            $tax = $itemCalculator->taxOf($item, $itemAmounts->amount - $shares[$key]);
+            $tax = $itemCalculator->taxOf($item, $itemAmounts->amount, $shares[$key]);
             $subTotal = $itemCalculator->subTotalOf($itemAmounts->amount, $tax);
 
             $this->writeItemResults($item, $itemAmounts, $tax, $subTotal, $shares[$key]);
@@ -203,9 +297,13 @@ final class InvoiceCalculator
     }
 
     /**
-     * @param  int  $itemsTotal  Items before tax (gross in tax-inclusive mode).
+     * The invoice discount in minor units, with the sign of the items: it reduces the items total's magnitude.
+     *
+     * @param  array<int, ItemAmounts>  $amounts  Items before tax (gross in tax-inclusive mode).
+     *
+     * @throws ConflictingAdjustmentException
      */
-    private function invoiceDiscountOf(Invoice $invoice, int $itemsTotal): int
+    private function invoiceDiscountOf(Invoice $invoice, array $amounts): int
     {
         $discount = $invoice->getDiscountInput();
 
@@ -213,8 +311,47 @@ final class InvoiceCalculator
             return 0;
         }
 
+        $sign = $this->itemsSignOf($amounts);
+
+        if ($sign === 0) {
+            return $this->mixedItemsDiscountOf($invoice, $discount, $amounts);
+        }
+
+        $itemsMagnitude = abs($this->sumOf($amounts));
+        $magnitude = $this->discountOn($invoice, $discount, $itemsMagnitude);
+
+        if ($magnitude > $itemsMagnitude) {
+            throw ConflictingAdjustmentException::discountExceedsItems();
+        }
+
+        return $sign * $magnitude;
+    }
+
+    /**
+     * Positive and credit items together: the discount is taken from the net items total and may not exceed the positive items.
+     *
+     * @param  array<int, ItemAmounts>  $amounts
+     *
+     * @throws ConflictingAdjustmentException
+     */
+    private function mixedItemsDiscountOf(Invoice $invoice, float $discount, array $amounts): int
+    {
+        $result = $this->discountOn($invoice, $discount, $this->sumOf($amounts));
+
+        if ($result > array_sum($this->positiveAmountsOf($amounts))) {
+            throw ConflictingAdjustmentException::discountExceedsItems();
+        }
+
+        return $result;
+    }
+
+    /**
+     * A percentage of the base, or the fixed amount as entered.
+     */
+    private function discountOn(Invoice $invoice, float $discount, int $base): int
+    {
         if ($invoice->isDiscountPercentage()) {
-            return Money::percentOf($itemsTotal, $discount);
+            return Money::percentOf($base, $discount);
         }
 
         return $this->toMinor($discount);
@@ -222,22 +359,10 @@ final class InvoiceCalculator
 
     /**
      * @param  int  $taxBase  Items total minus the invoice discount; gross in tax-inclusive mode.
+     *
+     * @throws ConflictingAdjustmentException
      */
     private function invoiceTaxOf(Invoice $invoice, int $taxBase): int
-    {
-        $tax = $invoice->getTaxInput();
-
-        if ($tax !== null && $invoice->isTaxPercentage() && $invoice->arePricesTaxInclusive()) {
-            return Money::includedTaxOf($taxBase, $tax);
-        }
-
-        return $this->invoiceTaxOnNetOf($invoice, $taxBase);
-    }
-
-    /**
-     * The invoice tax on a net amount: a percentage of it, or the fixed amount as entered.
-     */
-    private function invoiceTaxOnNetOf(Invoice $invoice, int $net): int
     {
         $tax = $invoice->getTaxInput();
 
@@ -245,11 +370,31 @@ final class InvoiceCalculator
             return 0;
         }
 
-        if ($invoice->isTaxPercentage()) {
-            return Money::percentOf($net, $tax);
+        if (! $invoice->isTaxPercentage()) {
+            return $this->fixedInvoiceTaxOf($invoice, $tax, $taxBase);
         }
 
-        return $this->toMinor($tax);
+        if ($invoice->arePricesTaxInclusive()) {
+            return Money::includedTaxOf($taxBase, $tax);
+        }
+
+        return Money::percentOf($taxBase, $tax);
+    }
+
+    /**
+     * A fixed invoice tax as entered, with the sign of the items; in tax-inclusive mode it is part of the gross base.
+     *
+     * @throws ConflictingAdjustmentException
+     */
+    private function fixedInvoiceTaxOf(Invoice $invoice, float $tax, int $taxBase): int
+    {
+        $magnitude = $this->toMinor($tax);
+
+        if ($invoice->arePricesTaxInclusive() && $magnitude > abs($taxBase)) {
+            throw ConflictingAdjustmentException::taxExceedsItems();
+        }
+
+        return Money::signOf($taxBase) * $magnitude;
     }
 
     /**
