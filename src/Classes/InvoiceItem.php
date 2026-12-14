@@ -36,7 +36,7 @@ class InvoiceItem
     public $price_per_unit;
 
     /**
-     * Calculated line total (after the item discount, tax included), or the line total override.
+     * Calculated item total (after the item discount, tax included).
      *
      * @var float|null
      */
@@ -70,8 +70,6 @@ class InvoiceItem
     protected ?float $taxInput = null;
 
     protected bool $taxIsPercentage = false;
-
-    protected ?float $subTotalOverride = null;
 
     /**
      * InvoiceItem constructor.
@@ -138,18 +136,6 @@ class InvoiceItem
     public function pricePerUnit(float $price)
     {
         $this->price_per_unit = $price;
-
-        return $this;
-    }
-
-    /**
-     * Override the line total: the line is not calculated and shows this amount instead.
-     *
-     * @return $this
-     */
-    public function subTotalPrice(float $price)
-    {
-        $this->subTotalOverride = $price;
 
         return $this;
     }
@@ -260,14 +246,6 @@ class InvoiceItem
     public function isTaxPercentage(): bool
     {
         return $this->taxIsPercentage;
-    }
-
-    /**
-     * The line total override as entered, or null when the line is calculated.
-     */
-    public function getSubTotalOverride(): ?float
-    {
-        return $this->subTotalOverride;
     }
 
     /**

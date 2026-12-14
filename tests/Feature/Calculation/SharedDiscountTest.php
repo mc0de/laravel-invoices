@@ -19,7 +19,7 @@ it('shares the remainder cents of an invoice discount', function (bool $pricesIn
     expectInvoiceAddsUp($invoice);
 })->with(['exclusive' => false, 'inclusive' => true]);
 
-it('reduces the tax of each line by its share at mixed rates', function () {
+it('reduces the tax of each item by its share at mixed rates', function () {
     $standard = item(100.00)->taxByPercent(21);
     $reduced = item(100.00)->taxByPercent(9);
     $invoice = invoiceWith($standard, $reduced)->discountByPercent(10)->calculate();
@@ -35,13 +35,13 @@ it('reduces the tax of each line by its share at mixed rates', function () {
     expectInvoiceAddsUp($invoice);
 });
 
-it('takes a gross voucher off the tax-inclusive lines', function () {
-    $line = item(121.00)->taxByPercent(21);
-    $invoice = invoiceWith($line)->pricesIncludeTax()->totalDiscount(12.10)->calculate();
+it('takes a gross voucher off the tax-inclusive items', function () {
+    $item = item(121.00)->taxByPercent(21);
+    $invoice = invoiceWith($item)->pricesIncludeTax()->totalDiscount(12.10)->calculate();
 
-    expect($line->discount_share)->toBeMinorUnits(1210)
-        ->and($line->tax)->toBeMinorUnits(1890)
-        ->and($line->sub_total_price)->toBeMinorUnits(12100)
+    expect($item->discount_share)->toBeMinorUnits(1210)
+        ->and($item->tax)->toBeMinorUnits(1890)
+        ->and($item->sub_total_price)->toBeMinorUnits(12100)
         ->and($invoice->total_discount)->toBeMinorUnits(1210)
         ->and($invoice->total_taxes)->toBeMinorUnits(1890)
         ->and($invoice->taxable_amount)->toBeMinorUnits(9000)
@@ -50,7 +50,7 @@ it('takes a gross voucher off the tax-inclusive lines', function () {
     expectInvoiceAddsUp($invoice);
 });
 
-it('gives a zero-price line no share next to a zero-rated line', function (bool $pricesIncludeTax) {
+it('gives a zero-price item no share next to a zero-rated item', function (bool $pricesIncludeTax) {
     $zeroRated = item(10.00)->taxByPercent(0);
     $free = item(0.00)->taxByPercent(21);
     $standard = item(10.00)->taxByPercent(21);
@@ -93,15 +93,15 @@ it('rejects a shared discount larger than the items', function (bool $pricesIncl
 })->with(['exclusive' => false, 'inclusive' => true])->throws(ConflictingAdjustmentException::class);
 
 it('keeps the item discount column hidden for a shared discount', function (bool $pricesIncludeTax) {
-    $line = item(10.00)->taxByPercent(21);
-    $invoice = invoiceWith($line)
+    $item = item(10.00)->taxByPercent(21);
+    $invoice = invoiceWith($item)
         ->pricesIncludeTax($pricesIncludeTax)
         ->totalDiscount(1)
         ->calculate();
 
     expect($invoice->hasItemDiscount)->toBeFalse()
-        ->and($line->discount)->toBeMinorUnits(0)
-        ->and($line->discount_share)->toBeMinorUnits(100)
+        ->and($item->discount)->toBeMinorUnits(0)
+        ->and($item->discount_share)->toBeMinorUnits(100)
         ->and($invoice->table_columns)->toBe(5);
 
     expectInvoiceAddsUp($invoice);

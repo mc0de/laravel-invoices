@@ -34,9 +34,4 @@ final class ConflictingAdjustmentException extends InvoiceException
     {
         return new self('Invoice: discount is larger than the items total.');
     }
-
-    public static function percentageOnOverriddenLine(string $title): self
-    {
-        return new self("InvoiceItem \"{$title}\": percentage discount or tax cannot be used with subTotalPrice().");
-    }
 }

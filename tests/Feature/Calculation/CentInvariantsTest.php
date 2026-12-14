@@ -13,7 +13,7 @@ function roundedQuotient(int $numerator, int $denominator): int
 }
 
 /**
- * A line's entered gross in minor units, from exact integer arithmetic only.
+ * An item's entered gross in minor units, from exact integer arithmetic only.
  */
 function enteredGrossMinor(float $price, float $quantity): int
 {
@@ -43,7 +43,7 @@ dataset('discount setups', ['no discount', 'item 10%', 'invoice 3.33 fixed', 'in
 dataset('shipping setups', ['no shipping', 'shipping 4.99 at 21%']);
 
 it('adds up to the last cent', function (float $quantity, float $price, bool $inclusive, string $tax, string $discount, string $shipping) {
-    $lines = [[$price, $quantity], [19.99, 1.0], [0.10, 3.0]];
+    $entries = [[$price, $quantity], [19.99, 1.0], [0.10, 3.0]];
     $itemRates = match ($tax) {
         'item 21%' => [21.0, 21.0, 21.0],
         'item 21% and 9%' => [21.0, 9.0, 21.0],
@@ -53,18 +53,18 @@ it('adds up to the last cent', function (float $quantity, float $price, bool $in
 
     $invoice = Invoice::make()->buyer(new Buyer(['name' => 'Buyer']))->pricesIncludeTax($inclusive);
 
-    foreach ($lines as $index => [$linePrice, $lineQuantity]) {
-        $line = item($linePrice, $lineQuantity);
+    foreach ($entries as $index => [$itemPrice, $itemQuantity]) {
+        $item = item($itemPrice, $itemQuantity);
 
         if ($itemRates[$index] !== null) {
-            $line->taxByPercent($itemRates[$index]);
+            $item->taxByPercent($itemRates[$index]);
         }
 
         if ($discount === 'item 10%') {
-            $line->discountByPercent(10);
+            $item->discountByPercent(10);
         }
 
-        $invoice->addItem($line);
+        $invoice->addItem($item);
     }
 
     if ($tax === 'invoice 7.7%') {
@@ -91,7 +91,7 @@ it('adds up to the last cent', function (float $quantity, float $price, bool $in
     expectInvoiceAddsUp($invoice, $shippingTax / 100);
 
     if ($inclusive) {
-        $entered = array_sum(array_map(fn (array $line): int => enteredGrossMinor(...$line), $lines));
+        $entered = array_sum(array_map(fn (array $item): int => enteredGrossMinor(...$item), $entries));
         $discountMinor = Money::toMinor($invoice->total_discount ?? 0.0, 2);
         $shippingMinor = $shipping === 'no shipping' ? 0 : 499;
 
@@ -99,7 +99,7 @@ it('adds up to the last cent', function (float $quantity, float $price, bool $in
     }
 })->with('quantities', 'prices', 'modes', 'tax setups', 'discount setups', 'shipping setups');
 
-it('adds up with fixed, percentage, untaxed and credit lines, shipping and a shared discount', function (bool $inclusive) {
+it('adds up with fixed, percentage, untaxed and credit items, shipping and a shared discount', function (bool $inclusive) {
     $invoice = invoiceWith(
         item(12.34, 2.5)->tax(0.50),
         item(19.99, 0.333)->taxByPercent(21),

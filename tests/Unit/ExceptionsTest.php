@@ -24,7 +24,6 @@ it('builds the new messages', function () {
     expect(InvalidInvoiceException::missingItemTitle()->getMessage())->toBe('InvoiceItem: title not defined.')
         ->and(InvalidInvoiceException::missingItemPrice('Widget')->getMessage())->toBe('InvoiceItem: price_per_unit not defined for "Widget".')
         ->and(ConflictingAdjustmentException::discountExceedsItems()->getMessage())->toBe('Invoice: discount is larger than the items total.')
-        ->and(ConflictingAdjustmentException::percentageOnOverriddenLine('Widget')->getMessage())->toBe('InvoiceItem "Widget": percentage discount or tax cannot be used with subTotalPrice().')
         ->and(InvalidLogoException::notFound('/a.png')->getMessage())->toBe('Invoice logo not found: /a.png')
         ->and(InvalidLogoException::notAnImage('/a.txt')->getMessage())->toBe('Invoice logo is not an image: /a.txt');
 });

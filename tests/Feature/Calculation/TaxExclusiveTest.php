@@ -4,12 +4,12 @@ use Mc0de\Invoices\Exceptions\ConflictingAdjustmentException;
 use Mc0de\Invoices\Exceptions\InvalidInvoiceException;
 use Mc0de\Invoices\Invoice;
 
-it('adds an item rate on top of the line', function () {
-    $line = item(10.00)->taxByPercent(21);
-    $invoice = invoiceWith($line)->calculate();
+it('adds an item rate on top of the price', function () {
+    $item = item(10.00)->taxByPercent(21);
+    $invoice = invoiceWith($item)->calculate();
 
-    expect($line->tax)->toBeMinorUnits(210)
-        ->and($line->sub_total_price)->toBeMinorUnits(1210)
+    expect($item->tax)->toBeMinorUnits(210)
+        ->and($item->sub_total_price)->toBeMinorUnits(1210)
         ->and($invoice->total_taxes)->toBeMinorUnits(210)
         ->and($invoice->total_amount)->toBeMinorUnits(1210)
         ->and($invoice->taxable_amount)->toBeMinorUnits(1000)
@@ -41,7 +41,7 @@ it('adds a fixed invoice tax', function () {
     expectInvoiceAddsUp($invoice);
 });
 
-it('takes percentage and fixed item discounts off their lines', function () {
+it('takes percentage and fixed item discounts off their items', function () {
     $byPercent = item(20.00)->discountByPercent(15);
     $fixed = item(10.00)->discount(2.5);
     $invoice = invoiceWith($byPercent, $fixed)->calculate();
@@ -84,31 +84,31 @@ it('calculates a zero-decimal currency', function () {
 });
 
 it('calculates a three-decimal currency', function () {
-    $line = item(1.234)->taxByPercent(5);
-    $invoice = invoiceWith($line)->currencyDecimals(3)->calculate();
+    $item = item(1.234)->taxByPercent(5);
+    $invoice = invoiceWith($item)->currencyDecimals(3)->calculate();
 
-    expect($line->tax)->toBeMinorUnits(62, 3)
-        ->and($line->tax)->toBe(0.062)
+    expect($item->tax)->toBeMinorUnits(62, 3)
+        ->and($item->tax)->toBe(0.062)
         ->and($invoice->total_amount)->toBeMinorUnits(1296, 3);
 
     expectInvoiceAddsUp($invoice);
 });
 
-it('rounds a fractional quantity once per line', function () {
-    $line = item(9.99, 0.333);
-    $invoice = invoiceWith($line)->calculate();
+it('rounds a fractional quantity once per item', function () {
+    $item = item(9.99, 0.333);
+    $invoice = invoiceWith($item)->calculate();
 
-    expect($line->sub_total_price)->toBeMinorUnits(333)
+    expect($item->sub_total_price)->toBeMinorUnits(333)
         ->and($invoice->total_amount)->toBeMinorUnits(333);
 
     expectInvoiceAddsUp($invoice);
 });
 
-it('rounds an exact half-cent line away from zero', function (float $price, float $quantity, int $subTotal) {
-    $line = item($price, $quantity);
-    $invoice = invoiceWith($line)->calculate();
+it('rounds an exact half-cent item away from zero', function (float $price, float $quantity, int $subTotal) {
+    $item = item($price, $quantity);
+    $invoice = invoiceWith($item)->calculate();
 
-    expect($line->sub_total_price)->toBeMinorUnits($subTotal)
+    expect($item->sub_total_price)->toBeMinorUnits($subTotal)
         ->and($invoice->total_amount)->toBeMinorUnits($subTotal);
 
     expectInvoiceAddsUp($invoice);
@@ -118,11 +118,11 @@ it('rounds an exact half-cent line away from zero', function (float $price, floa
 ]);
 
 it('gives the same result when calculated again and rendered', function () {
-    $line = item(10.00)->taxByPercent(21);
-    $invoice = invoiceWith($line)->calculate()->calculate()->render();
+    $item = item(10.00)->taxByPercent(21);
+    $invoice = invoiceWith($item)->calculate()->calculate()->render();
 
-    expect($line->tax)->toBeMinorUnits(210)
-        ->and($line->sub_total_price)->toBeMinorUnits(1210)
+    expect($item->tax)->toBeMinorUnits(210)
+        ->and($item->sub_total_price)->toBeMinorUnits(1210)
         ->and($invoice->total_taxes)->toBeMinorUnits(210)
         ->and($invoice->total_amount)->toBeMinorUnits(1210)
         ->and($invoice->table_columns)->toBe(5)
@@ -151,12 +151,12 @@ it('counts one column per optional item field', function () {
     expectInvoiceAddsUp($invoice);
 });
 
-it('counts a zero-rated line as tax', function () {
-    $line = item(10.00)->taxByPercent(0);
-    $invoice = invoiceWith($line)->calculate();
+it('counts a zero-rated item as tax', function () {
+    $item = item(10.00)->taxByPercent(0);
+    $invoice = invoiceWith($item)->calculate();
 
-    expect($line->hasTax())->toBeTrue()
-        ->and($line->tax)->toBeMinorUnits(0)
+    expect($item->hasTax())->toBeTrue()
+        ->and($item->tax)->toBeMinorUnits(0)
         ->and($invoice->hasItemTax)->toBeTrue()
         ->and($invoice->hasItemOrInvoiceTax())->toBeTrue()
         ->and($invoice->total_taxes)->toBeMinorUnits(0)
@@ -165,7 +165,7 @@ it('counts a zero-rated line as tax', function () {
     expectInvoiceAddsUp($invoice);
 });
 
-it('rejects a zero-rated line next to an invoice rate', function () {
+it('rejects a zero-rated item next to an invoice rate', function () {
     invoiceWith(item(10.00)->taxByPercent(0))->taxRate(21)->calculate();
 })->throws(ConflictingAdjustmentException::class);
 

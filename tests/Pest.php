@@ -104,14 +104,3 @@ function expectInvoiceAddsUp(Invoice $invoice, float $shippingTax = 0.0): void
 
     expect($sumOf('sub_total_price') - $invoiceDiscount + $invoiceTax + $shipping + $shippingTaxMinor)->toBe($totalAmount);
 }
-
-/**
- * Assert, in integer minor units, that the totals block adds up: taxable amount plus taxes is the total.
- */
-function expectTotalsAddUp(Invoice $invoice): void
-{
-    $decimals = $invoice->currency_decimals;
-
-    expect(Money::toMinor($invoice->taxable_amount ?? 0.0, $decimals) + Money::toMinor($invoice->total_taxes ?? 0.0, $decimals))
-        ->toBe(Money::toMinor($invoice->total_amount, $decimals));
-}

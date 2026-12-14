@@ -1,12 +1,12 @@
 <?php
 
 it('backs tax out of item price', function () {
-    $line = item(12.10)->taxByPercent(21);
-    $invoice = invoiceWith($line)->pricesIncludeTax()->calculate();
+    $item = item(12.10)->taxByPercent(21);
+    $invoice = invoiceWith($item)->pricesIncludeTax()->calculate();
 
     expect($invoice->arePricesTaxInclusive())->toBeTrue()
-        ->and($line->tax)->toBeMinorUnits(210)
-        ->and($line->sub_total_price)->toBeMinorUnits(1210)
+        ->and($item->tax)->toBeMinorUnits(210)
+        ->and($item->sub_total_price)->toBeMinorUnits(1210)
         ->and($invoice->total_taxes)->toBeMinorUnits(210)
         ->and($invoice->taxable_amount)->toBeMinorUnits(1000)
         ->and($invoice->total_amount)->toBeMinorUnits(1210);
@@ -37,13 +37,13 @@ it('backs an invoice rate out of the gross items', function () {
     expectInvoiceAddsUp($invoice);
 });
 
-it('takes an item discount off the gross line', function () {
-    $line = item(121.00)->discountByPercent(10)->taxByPercent(21);
-    $invoice = invoiceWith($line)->pricesIncludeTax()->calculate();
+it('takes an item discount off the gross price', function () {
+    $item = item(121.00)->discountByPercent(10)->taxByPercent(21);
+    $invoice = invoiceWith($item)->pricesIncludeTax()->calculate();
 
-    expect($line->discount)->toBeMinorUnits(1210)
-        ->and($line->sub_total_price)->toBeMinorUnits(10890)
-        ->and($line->tax)->toBeMinorUnits(1890)
+    expect($item->discount)->toBeMinorUnits(1210)
+        ->and($item->sub_total_price)->toBeMinorUnits(10890)
+        ->and($item->tax)->toBeMinorUnits(1890)
         ->and($invoice->total_amount)->toBeMinorUnits(10890);
 
     expectInvoiceAddsUp($invoice);
@@ -64,11 +64,11 @@ it('keeps shipping tax inside gross shipping', function () {
 });
 
 it('backs nothing out at a zero rate', function () {
-    $line = item(9.99)->taxByPercent(0);
-    $invoice = invoiceWith($line)->pricesIncludeTax()->calculate();
+    $item = item(9.99)->taxByPercent(0);
+    $invoice = invoiceWith($item)->pricesIncludeTax()->calculate();
 
-    expect($line->tax)->toBeMinorUnits(0)
-        ->and($line->sub_total_price)->toBeMinorUnits(999)
+    expect($item->tax)->toBeMinorUnits(0)
+        ->and($item->sub_total_price)->toBeMinorUnits(999)
         ->and($invoice->total_taxes)->toBeMinorUnits(0)
         ->and($invoice->total_amount)->toBeMinorUnits(999);
 

@@ -27,11 +27,11 @@ final class InvoiceCalculator
 
         $this->calculateColumns($invoice);
 
-        $lines = new LineCalculator($this->decimals, $invoice->arePricesTaxInclusive());
-        $amounts = $this->lineAmountsOf($invoice, $lines);
+        $itemCalculator = new ItemCalculator($this->decimals, $invoice->arePricesTaxInclusive());
+        $amounts = $this->itemAmountsOf($invoice, $itemCalculator);
         $discount = $this->invoiceDiscountOf($invoice, $this->sumOf($amounts));
         $shares = $this->discountSharesOf($invoice, $discount, $amounts);
-        $items = $this->calculateItems($invoice, $lines, $amounts, $shares);
+        $items = $this->calculateItems($invoice, $itemCalculator, $amounts, $shares);
 
         $itemsAfterDiscount = $items['total'] - $discount;
         $shipping = $this->toMinor($invoice->shipping_amount ?? 0.0);
@@ -46,59 +46,18 @@ final class InvoiceCalculator
     }
 
     /**
-     * Taxable amount, taxes and total in minor units, after the totals overrides.
-     *
-     * Each override replaces the value at its own step and later steps are rebuilt from it;
-     * an overridden total amount is final.
+     * Taxable amount, taxes and total in minor units.
      *
      * @param  int  $itemsAfterDiscount  Items total minus the invoice discount.
      * @return array{taxable: int, taxes: int, total: int}
      */
     private function totalsOf(Invoice $invoice, int $itemsAfterDiscount, int $itemTaxes, int $shipping, int $shippingTax): array
     {
-        $overrides = $invoice->getTotalsOverrides();
-        $totals = $this->calculatedTotalsOf($invoice, $itemsAfterDiscount, $itemTaxes, $shipping, $shippingTax);
-
-        if ($overrides['taxableAmount'] !== null) {
-            $totals = $this->totalsFromTaxableOf($invoice, $this->toMinor($overrides['taxableAmount']), $itemTaxes, $shippingTax);
-        }
-
-        if ($overrides['totalTaxes'] !== null) {
-            $totals['taxes'] = $this->toMinor($overrides['totalTaxes']);
-            $totals['total'] = $totals['taxable'] + $totals['taxes'];
-        }
-
-        if ($overrides['totalAmount'] !== null) {
-            $totals['total'] = $this->toMinor($overrides['totalAmount']);
-        }
-
-        return $totals;
-    }
-
-    /**
-     * @param  int  $itemsAfterDiscount  Items total minus the invoice discount.
-     * @return array{taxable: int, taxes: int, total: int}
-     */
-    private function calculatedTotalsOf(Invoice $invoice, int $itemsAfterDiscount, int $itemTaxes, int $shipping, int $shippingTax): array
-    {
         $invoiceTax = $this->invoiceTaxOf($invoice, $itemsAfterDiscount);
         $taxes = $this->taxesOf($invoice, $invoiceTax, $itemTaxes) + $shippingTax;
         $total = $this->totalAmountOf($invoice, $itemsAfterDiscount, $invoiceTax, $shipping, $shippingTax);
 
         return ['taxable' => $total - $taxes, 'taxes' => $taxes, 'total' => $total];
-    }
-
-    /**
-     * Totals rebuilt from an overridden taxable amount, which is net in both modes.
-     *
-     * @return array{taxable: int, taxes: int, total: int}
-     */
-    private function totalsFromTaxableOf(Invoice $invoice, int $taxable, int $itemTaxes, int $shippingTax): array
-    {
-        $invoiceTax = $this->invoiceTaxOnNetOf($invoice, $taxable);
-        $taxes = $this->taxesOf($invoice, $invoiceTax, $itemTaxes) + $shippingTax;
-
-        return ['taxable' => $taxable, 'taxes' => $taxes, 'total' => $taxable + $taxes];
     }
 
     /**
@@ -130,42 +89,42 @@ final class InvoiceCalculator
     }
 
     /**
-     * Each item's line amount before tax, keyed like the items.
+     * Each item's amount before tax, keyed like the items.
      *
-     * @return array<int, LineAmount>
+     * @return array<int, ItemAmounts>
      */
-    private function lineAmountsOf(Invoice $invoice, LineCalculator $lines): array
+    private function itemAmountsOf(Invoice $invoice, ItemCalculator $itemCalculator): array
     {
         $amounts = [];
 
         foreach ($invoice->items as $key => $item) {
-            $amounts[$key] = $lines->amountOf($item);
+            $amounts[$key] = $itemCalculator->amountOf($item);
         }
 
         return $amounts;
     }
 
     /**
-     * @param  array<int, LineAmount>  $amounts
+     * @param  array<int, ItemAmounts>  $amounts
      */
     private function sumOf(array $amounts): int
     {
-        return array_sum(array_map(fn (LineAmount $line): int => $line->amount, $amounts));
+        return array_sum(array_map(fn (ItemAmounts $item): int => $item->amount, $amounts));
     }
 
     /**
-     * Share an invoice discount across item-taxed lines, so each line's tax is on its discounted amount.
+     * Share an invoice discount across item-taxed items, so each item's tax is on its discounted amount.
      *
      * Shares add up to the discount exactly; without item taxes every share is zero.
      *
-     * @param  array<int, LineAmount>  $amounts
+     * @param  array<int, ItemAmounts>  $amounts
      * @return array<int, int>
      *
      * @throws ConflictingAdjustmentException
      */
     private function discountSharesOf(Invoice $invoice, int $discount, array $amounts): array
     {
-        $weights = array_map(fn (LineAmount $line): int => max(0, $line->amount), $amounts);
+        $weights = array_map(fn (ItemAmounts $item): int => max(0, $item->amount), $amounts);
 
         if (! $invoice->hasItemTax || $discount <= 0) {
             return array_map(fn (int $weight): int => 0, $weights);
@@ -181,32 +140,32 @@ final class InvoiceCalculator
     /**
      * Write each item's results and return their sums in minor units.
      *
-     * @param  array<int, LineAmount>  $amounts
+     * @param  array<int, ItemAmounts>  $amounts
      * @param  array<int, int>  $shares
      * @return array{total: int, discount: int, tax: int}
      */
-    private function calculateItems(Invoice $invoice, LineCalculator $lines, array $amounts, array $shares): array
+    private function calculateItems(Invoice $invoice, ItemCalculator $itemCalculator, array $amounts, array $shares): array
     {
         $sums = ['total' => 0, 'discount' => 0, 'tax' => 0];
 
         foreach ($invoice->items as $key => $item) {
-            $line = $amounts[$key];
-            $tax = $lines->taxOf($item, $line->amount - $shares[$key]);
-            $subTotal = $lines->subTotalOf($line->amount, $tax);
+            $itemAmounts = $amounts[$key];
+            $tax = $itemCalculator->taxOf($item, $itemAmounts->amount - $shares[$key]);
+            $subTotal = $itemCalculator->subTotalOf($itemAmounts->amount, $tax);
 
-            $this->writeItemResults($item, $line, $tax, $subTotal, $shares[$key]);
+            $this->writeItemResults($item, $itemAmounts, $tax, $subTotal, $shares[$key]);
 
             $sums['total'] += $subTotal;
-            $sums['discount'] += $line->discount;
+            $sums['discount'] += $itemAmounts->discount;
             $sums['tax'] += $tax;
         }
 
         return $sums;
     }
 
-    private function writeItemResults(InvoiceItem $item, LineAmount $line, int $tax, int $subTotal, int $discountShare): void
+    private function writeItemResults(InvoiceItem $item, ItemAmounts $amounts, int $tax, int $subTotal, int $discountShare): void
     {
-        $item->discount = $this->toMajor($line->discount);
+        $item->discount = $this->toMajor($amounts->discount);
         $item->tax = $this->toMajor($tax);
         $item->sub_total_price = $this->toMajor($subTotal);
         $item->discount_share = $this->toMajor($discountShare);
@@ -231,12 +190,6 @@ final class InvoiceCalculator
      */
     private function invoiceDiscountOf(Invoice $invoice, int $itemsTotal): int
     {
-        $override = $invoice->getTotalsOverrides()['totalDiscount'];
-
-        if ($override !== null) {
-            return $this->toMinor($override);
-        }
-
         $discount = $invoice->getDiscountInput();
 
         if ($discount === null) {
@@ -319,11 +272,11 @@ final class InvoiceCalculator
     }
 
     /**
-     * Everything net of tax, shipping included; only shown when the invoice has any tax or it is overridden.
+     * Everything net of tax, shipping included; only shown when the invoice has any tax.
      */
     private function taxableAmountOf(Invoice $invoice, int $taxable): ?float
     {
-        if (! $invoice->hasItemOrInvoiceTax() && $invoice->getTotalsOverrides()['taxableAmount'] === null) {
+        if (! $invoice->hasItemOrInvoiceTax()) {
             return null;
         }
 

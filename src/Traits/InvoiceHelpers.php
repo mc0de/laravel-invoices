@@ -30,16 +30,6 @@ trait InvoiceHelpers
     protected ?float $shippingTaxRate = null;
 
     /**
-     * @var array{taxableAmount: ?float, totalDiscount: ?float, totalTaxes: ?float, totalAmount: ?float}
-     */
-    protected array $totalsOverrides = [
-        'taxableAmount' => null,
-        'totalDiscount' => null,
-        'totalTaxes' => null,
-        'totalAmount' => null,
-    ];
-
-    /**
      * @return $this
      */
     public function name(string $name)
@@ -132,46 +122,6 @@ trait InvoiceHelpers
     }
 
     /**
-     * Override totals you calculated yourself; only the given values replace earlier overrides.
-     *
-     * Each override replaces the value at its own step (discount, taxable amount, taxes) and later
-     * steps are rebuilt from it; an overridden total amount is always final.
-     *
-     * @return $this
-     */
-    public function overrideTotals(
-        ?float $taxableAmount = null,
-        ?float $totalDiscount = null,
-        ?float $totalTaxes = null,
-        ?float $totalAmount = null,
-    ) {
-        $overrides = [
-            'taxableAmount' => $taxableAmount,
-            'totalDiscount' => $totalDiscount,
-            'totalTaxes' => $totalTaxes,
-            'totalAmount' => $totalAmount,
-        ];
-
-        foreach ($overrides as $name => $value) {
-            if ($value !== null) {
-                $this->totalsOverrides[$name] = $value;
-            }
-        }
-
-        return $this;
-    }
-
-    /**
-     * @return $this
-     *
-     * @deprecated Use overrideTotals()
-     */
-    public function taxableAmount(float $taxable_amount)
-    {
-        return $this->overrideTotals(taxableAmount: $taxable_amount);
-    }
-
-    /**
      * @return $this
      *
      * @throws ConflictingAdjustmentException
@@ -198,16 +148,6 @@ trait InvoiceHelpers
         $this->totalDiscount($discount, true);
 
         return $this;
-    }
-
-    /**
-     * @return $this
-     *
-     * @deprecated Use overrideTotals()
-     */
-    public function totalAmount(float $total_amount)
-    {
-        return $this->overrideTotals(totalAmount: $total_amount);
     }
 
     /**
@@ -304,13 +244,13 @@ trait InvoiceHelpers
     }
 
     /**
-     * Whether the invoice has its own discount, entered or overridden.
+     * Whether the invoice has its own discount.
      *
      * @return bool
      */
     public function hasDiscount()
     {
-        return $this->discountInput !== null || $this->totalsOverrides['totalDiscount'] !== null;
+        return $this->discountInput !== null;
     }
 
     /**
@@ -322,13 +262,13 @@ trait InvoiceHelpers
     }
 
     /**
-     * Whether the total amount is known: calculated, or overridden.
+     * Whether the total amount is known.
      *
      * @return bool
      */
     public function hasTotalAmount()
     {
-        return ! is_null($this->total_amount) || $this->totalsOverrides['totalAmount'] !== null;
+        return ! is_null($this->total_amount);
     }
 
     /**
@@ -338,8 +278,7 @@ trait InvoiceHelpers
     {
         return $this->hasTax()
             || $this->hasItemTax
-            || $this->shippingTaxRate !== null
-            || $this->totalsOverrides['totalTaxes'] !== null;
+            || $this->shippingTaxRate !== null;
     }
 
     /**
@@ -387,16 +326,6 @@ trait InvoiceHelpers
     public function arePricesTaxInclusive(): bool
     {
         return $this->pricesIncludeTax;
-    }
-
-    /**
-     * The totals overrides as entered; null means calculated.
-     *
-     * @return array{taxableAmount: ?float, totalDiscount: ?float, totalTaxes: ?float, totalAmount: ?float}
-     */
-    public function getTotalsOverrides(): array
-    {
-        return $this->totalsOverrides;
     }
 
     /**
