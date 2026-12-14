@@ -18,6 +18,8 @@ use Mc0de\Invoices\Traits\SavesFiles;
 use Mc0de\Invoices\Traits\SerialNumberFormatter;
 
 /**
+ * @phpstan-consistent-constructor
+ *
  * Class Invoices.
  */
 class Invoice
@@ -36,12 +38,12 @@ class Invoice
     public $name;
 
     /**
-     * @var PartyContract
+     * @var PartyContract|null
      */
     public $seller;
 
     /**
-     * @var PartyContract
+     * @var PartyContract|null
      */
     public $buyer;
 
@@ -81,7 +83,7 @@ class Invoice
     public $discount_percentage;
 
     /**
-     * @var float
+     * @var float|null
      */
     public $total_discount;
 
@@ -96,17 +98,17 @@ class Invoice
     public $taxable_amount;
 
     /**
-     * @var float
+     * @var float|null
      */
     public $shipping_amount;
 
     /**
-     * @var float
+     * @var float|null
      */
     public $total_taxes;
 
     /**
-     * @var float
+     * @var float|null
      */
     public $total_amount;
 
@@ -131,7 +133,7 @@ class Invoice
     public $table_columns;
 
     /**
-     * @var PDF
+     * @var \Barryvdh\DomPDF\PDF|null
      */
     public $pdf;
 
@@ -271,7 +273,7 @@ class Invoice
 
         $template = sprintf('invoices::templates.%s', $this->template);
         $view     = View::make($template, ['invoice' => $this]);
-        $html     = htmlentities($view, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $html     = htmlentities($view->render(), ENT_QUOTES | ENT_HTML5, 'UTF-8');
         $html     = html_entity_decode($html, ENT_QUOTES | ENT_HTML5, 'UTF-8');
 
         $this->pdf = PDF::setOptions($this->options)

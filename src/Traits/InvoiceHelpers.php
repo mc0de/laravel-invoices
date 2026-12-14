@@ -156,7 +156,6 @@ trait InvoiceHelpers
     }
 
     /**
-     * @param mixed
      * @param mixed $value
      *
      * @return $this

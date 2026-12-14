@@ -39,7 +39,7 @@ class InvoiceServiceProvider extends ServiceProvider
     protected function defineAssetPublishing()
     {
         $this->publishes([
-            INVOICES_PATH . '/public' => public_path('vendor/invoices'),
+            __DIR__ . '/../public' => public_path('vendor/invoices'),
         ], 'invoices.assets');
     }
 

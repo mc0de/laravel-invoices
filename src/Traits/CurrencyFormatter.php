@@ -154,8 +154,8 @@ trait CurrencyFormatter
 
         $value = explode('.', $amount);
 
-        $integer_value  = (int) $value[0] !== 0 ? $formatter->format($value[0]) : 0;
-        $fraction_value = isset($value[1]) ? $formatter->format($value[1]) : 0;
+        $integer_value  = (int) $value[0] !== 0 ? $formatter->format((int) $value[0]) : 0;
+        $fraction_value = isset($value[1]) ? $formatter->format((int) $value[1]) : 0;
 
         if ($this->currency_decimals <= 0) {
             return sprintf('%s %s', ucfirst($integer_value), strtoupper($this->currency_code));

@@ -11,7 +11,7 @@ use Mc0de\Invoices\Services\PricingService;
 class InvoiceItem
 {
     /**
-     * @var string
+     * @var string|null
      */
     public $title;
 
@@ -21,7 +21,7 @@ class InvoiceItem
     public $description = false;
 
     /**
-     * @var string
+     * @var string|null
      */
     public $units;
 
@@ -31,12 +31,12 @@ class InvoiceItem
     public $quantity;
 
     /**
-     * @var float
+     * @var float|null
      */
     public $price_per_unit;
 
     /**
-     * @var float
+     * @var float|null
      */
     public $sub_total_price;
 
@@ -46,7 +46,7 @@ class InvoiceItem
     public $discount;
 
     /**
-     * @var bool
+     * @var float|null
      */
     public $discount_percentage;
 
@@ -56,7 +56,7 @@ class InvoiceItem
     public $tax;
 
     /**
-     * @var float
+     * @var float|null
      */
     public $tax_percentage;
 
