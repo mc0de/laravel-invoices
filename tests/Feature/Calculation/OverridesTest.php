@@ -184,3 +184,131 @@ it('rejects a percentage on an overridden line', function (string $adjustment) {
     invoiceWith($line)->calculate();
 })->with(['taxByPercent', 'discountByPercent'])
     ->throws(ConflictingAdjustmentException::class, 'InvoiceItem "Item": percentage discount or tax cannot be used with subTotalPrice().');
+
+it('weighs an overridden line without its fixed tax when sharing an invoice discount', function () {
+    $overridden = item(40.00)->subTotalPrice(50)->tax(5);
+    $taxed = item(100.00)->taxByPercent(21);
+    $invoice = invoiceWith($overridden, $taxed)->totalDiscount(29)->calculate();
+
+    expect($overridden->discount_share)->toBeMinorUnits(900)
+        ->and($taxed->discount_share)->toBeMinorUnits(2000)
+        ->and($overridden->tax)->toBeMinorUnits(500)
+        ->and($overridden->sub_total_price)->toBeMinorUnits(5000)
+        ->and($taxed->tax)->toBeMinorUnits(1680)
+        ->and($invoice->total_taxes)->toBeMinorUnits(2180)
+        ->and($invoice->total_amount)->toBeMinorUnits(13780);
+
+    expectInvoiceAddsUp($invoice);
+});
+
+it('backs tax out of the items after an overridden discount in tax-inclusive mode', function () {
+    $invoice = invoiceWith(item(121.00))->pricesIncludeTax()->taxRate(21)
+        ->overrideTotals(totalDiscount: 12.10)
+        ->calculate();
+
+    expect($invoice->total_discount)->toBeMinorUnits(1210)
+        ->and($invoice->total_taxes)->toBeMinorUnits(1890)
+        ->and($invoice->taxable_amount)->toBeMinorUnits(9000)
+        ->and($invoice->total_amount)->toBeMinorUnits(10890);
+
+    expectInvoiceAddsUp($invoice);
+});
+
+it('keeps an overridden total final in tax-inclusive mode', function () {
+    $invoice = invoiceWith(item(121.00))->pricesIncludeTax()->taxRate(21)
+        ->overrideTotals(totalAmount: 100)
+        ->calculate();
+
+    expect($invoice->total_amount)->toBeMinorUnits(10000)
+        ->and($invoice->total_taxes)->toBeMinorUnits(2100)
+        ->and($invoice->taxable_amount)->toBeMinorUnits(10000);
+});
+
+it('combines a discount and a taxes override in tax-inclusive mode', function () {
+    $invoice = invoiceWith(item(121.00))->pricesIncludeTax()->taxRate(21)
+        ->overrideTotals(totalDiscount: 12.10, totalTaxes: 10)
+        ->calculate();
+
+    expect($invoice->total_discount)->toBeMinorUnits(1210)
+        ->and($invoice->taxable_amount)->toBeMinorUnits(9000)
+        ->and($invoice->total_taxes)->toBeMinorUnits(1000)
+        ->and($invoice->total_amount)->toBeMinorUnits(10000);
+
+    expectTotalsAddUp($invoice);
+});
+
+it('combines every override with the total last', function () {
+    $invoice = invoiceWith(item(100.00))->taxRate(21)
+        ->overrideTotals(taxableAmount: 200, totalDiscount: 5, totalTaxes: 30, totalAmount: 999)
+        ->calculate();
+
+    expect($invoice->total_discount)->toBeMinorUnits(500)
+        ->and($invoice->taxable_amount)->toBeMinorUnits(20000)
+        ->and($invoice->total_taxes)->toBeMinorUnits(3000)
+        ->and($invoice->total_amount)->toBeMinorUnits(99900);
+});
+
+/*
+ * Overrides are the user's own figures and win: only the totals block adds up
+ * (taxable amount plus taxes is the total); item lines are never rewritten.
+ */
+
+it('lets a taxable override win over an overridden discount', function () {
+    $invoice = invoiceWith(item(100.00))->taxRate(21)
+        ->overrideTotals(taxableAmount: 100, totalDiscount: 5)
+        ->calculate();
+
+    expect($invoice->items->first()->sub_total_price)->toBeMinorUnits(10000)
+        ->and($invoice->total_discount)->toBeMinorUnits(500)
+        ->and($invoice->taxable_amount)->toBeMinorUnits(10000)
+        ->and($invoice->total_taxes)->toBeMinorUnits(2100)
+        ->and($invoice->total_amount)->toBeMinorUnits(12100);
+
+    expectTotalsAddUp($invoice);
+});
+
+it('taxes a taxable override that differs from the calculated net', function () {
+    $invoice = invoiceWith(item(100.00))->taxRate(21)->overrideTotals(taxableAmount: 80)->calculate();
+
+    expect($invoice->taxable_amount)->toBeMinorUnits(8000)
+        ->and($invoice->total_taxes)->toBeMinorUnits(1680)
+        ->and($invoice->total_amount)->toBeMinorUnits(9680);
+
+    expectTotalsAddUp($invoice);
+});
+
+it('keeps item taxes and adds shipping tax to a taxable override', function () {
+    $line = item(100.00)->taxByPercent(21);
+    $invoice = invoiceWith($line)->shipping(10, 21)->overrideTotals(taxableAmount: 200)->calculate();
+
+    expect($line->tax)->toBeMinorUnits(2100)
+        ->and($invoice->taxable_amount)->toBeMinorUnits(20000)
+        ->and($invoice->total_taxes)->toBeMinorUnits(2310)
+        ->and($invoice->total_amount)->toBeMinorUnits(22310);
+
+    expectTotalsAddUp($invoice);
+});
+
+it('leaves item taxes as calculated under a taxes override', function () {
+    $line = item(100.00)->taxByPercent(21);
+    $invoice = invoiceWith($line)->overrideTotals(totalTaxes: 30)->calculate();
+
+    expect($line->tax)->toBeMinorUnits(2100)
+        ->and($invoice->taxable_amount)->toBeMinorUnits(10000)
+        ->and($invoice->total_taxes)->toBeMinorUnits(3000)
+        ->and($invoice->total_amount)->toBeMinorUnits(13000);
+
+    expectTotalsAddUp($invoice);
+});
+
+it('rebuilds the total from overridden taxes in tax-inclusive mode', function () {
+    $line = item(121.00);
+    $invoice = invoiceWith($line)->pricesIncludeTax()->taxRate(21)->overrideTotals(totalTaxes: 30)->calculate();
+
+    expect($line->sub_total_price)->toBeMinorUnits(12100)
+        ->and($invoice->taxable_amount)->toBeMinorUnits(10000)
+        ->and($invoice->total_taxes)->toBeMinorUnits(3000)
+        ->and($invoice->total_amount)->toBeMinorUnits(13000);
+
+    expectTotalsAddUp($invoice);
+});

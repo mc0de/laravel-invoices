@@ -257,19 +257,11 @@ final class InvoiceCalculator
     {
         $tax = $invoice->getTaxInput();
 
-        if ($tax === null) {
-            return 0;
-        }
-
-        if (! $invoice->isTaxPercentage()) {
-            return $this->toMinor($tax);
-        }
-
-        if ($invoice->arePricesTaxInclusive()) {
+        if ($tax !== null && $invoice->isTaxPercentage() && $invoice->arePricesTaxInclusive()) {
             return Money::includedTaxOf($taxBase, $tax);
         }
 
-        return Money::percentOf($taxBase, $tax);
+        return $this->invoiceTaxOnNetOf($invoice, $taxBase);
     }
 
     /**
