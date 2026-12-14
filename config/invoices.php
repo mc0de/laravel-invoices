@@ -76,6 +76,16 @@ return [
 
     'disk' => 'local',
 
+    /*
+     * Whether item prices already include tax.
+     *
+     * By default prices are tax excluded and tax is added on top.
+     * Set to true to treat prices as gross and back the tax out of them.
+     * Invoice::pricesIncludeTax() overrides this per invoice.
+     * Ignored when using Invoice::withoutCalculations().
+     */
+    'prices_include_tax' => false,
+
     'seller' => [
         /*
          * Class used in templates via $invoice->seller
