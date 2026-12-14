@@ -204,3 +204,11 @@ it('rejects an invoice without items', function () {
 it('rejects an item without a price', function () {
     invoiceWith(Invoice::makeItem('Item'))->validate();
 })->throws(InvalidInvoiceException::class);
+
+it('validates before calculating', function (Invoice $invoice) {
+    expect(fn () => $invoice->calculate())
+        ->toThrow(InvalidInvoiceException::class, InvalidInvoiceException::missingItemPrice('Item')->getMessage());
+})->with([
+    'automatic' => [fn () => invoiceWith(Invoice::makeItem('Item'))],
+    'manual' => [fn () => invoiceWith(Invoice::makeItem('Item')->total(10))->withoutCalculations()->withTotals(total: 10)],
+]);

@@ -458,7 +458,6 @@ trait InvoiceHelpers
      */
     protected function beforeRender(): void
     {
-        $this->validate();
         $this->calculate();
     }
 
@@ -487,7 +486,7 @@ trait InvoiceHelpers
     }
 
     /**
-     * Calculate every result from the inputs, or copy the user's figures in manual mode; safe to call any number of times.
+     * Validate, then calculate every result from the inputs, or copy the user's figures in manual mode; safe to call any number of times.
      *
      * @return $this
      *
@@ -496,6 +495,8 @@ trait InvoiceHelpers
      */
     public function calculate()
     {
+        $this->validate();
+
         if ($this->isCalculated()) {
             (new InvoiceCalculator)->calculate($this);
 
