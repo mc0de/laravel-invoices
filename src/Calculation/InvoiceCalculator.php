@@ -172,80 +172,28 @@ final class InvoiceCalculator
     /**
      * Share an invoice discount across item-taxed items, so each item's tax is on its discounted amount.
      *
-     * Shares add up to the discount exactly and carry its sign; without item taxes every share is zero.
+     * The discount carries the sign of the net items total and is shared across the items on that
+     * side (the credit items when the net is a credit). Shares add up to the discount exactly;
+     * without item taxes every share is zero.
      *
-     * @param  int  $discount  The invoice discount, with the sign of the items.
+     * @param  int  $discount  The invoice discount, with the sign of the net items total.
      * @param  array<int, ItemAmounts>  $amounts
      * @return array<int, int>
      */
     private function discountSharesOf(Invoice $invoice, int $discount, array $amounts): array
     {
         if (! $invoice->hasItemTax || $discount === 0) {
-            return array_map(fn (ItemAmounts $item): int => 0, $amounts);
+            return array_map(fn (ItemAmounts $itemAmounts): int => 0, $amounts);
         }
 
-        $sign = $this->itemsSignOf($amounts);
-
-        if ($sign === 0) {
-            return $this->mixedItemsSharesOf($discount, $amounts);
-        }
-
-        $magnitudes = array_map(fn (ItemAmounts $item): int => abs($item->amount), $amounts);
-        $shares = Money::allocate(abs($discount), $magnitudes);
+        $sign = $discount < 0 ? -1 : 1;
+        $weights = array_map(
+            fn (ItemAmounts $itemAmounts): int => max(0, $sign * $itemAmounts->amount),
+            $amounts,
+        );
+        $shares = Money::allocate(abs($discount), $weights);
 
         return array_map(fn (int $share): int => $sign * $share, $shares);
-    }
-
-    /**
-     * Positive and credit items together: only the positive items carry the discount.
-     *
-     * A negative discount (a percentage of a negative net total) is not shared.
-     *
-     * @param  array<int, ItemAmounts>  $amounts
-     * @return array<int, int>
-     */
-    private function mixedItemsSharesOf(int $discount, array $amounts): array
-    {
-        $weights = $this->positiveAmountsOf($amounts);
-
-        if ($discount < 0) {
-            return array_map(fn (int $weight): int => 0, $weights);
-        }
-
-        return Money::allocate($discount, $weights);
-    }
-
-    /**
-     * Each item's amount, with credit items counted as zero.
-     *
-     * @param  array<int, ItemAmounts>  $amounts
-     * @return array<int, int>
-     */
-    private function positiveAmountsOf(array $amounts): array
-    {
-        return array_map(fn (ItemAmounts $item): int => max(0, $item->amount), $amounts);
-    }
-
-    /**
-     * 1 when no item is negative, -1 when no item is positive (a credit note), 0 when both occur.
-     *
-     * @param  array<int, ItemAmounts>  $amounts
-     * @return -1|0|1
-     */
-    private function itemsSignOf(array $amounts): int
-    {
-        $hasPositive = array_filter($amounts, fn (ItemAmounts $item): bool => $item->amount > 0) !== [];
-        $hasNegative = array_filter($amounts, fn (ItemAmounts $item): bool => $item->amount < 0) !== [];
-
-        if ($hasPositive && $hasNegative) {
-            return 0;
-        }
-
-        if ($hasNegative) {
-            return -1;
-        }
-
-        return 1;
     }
 
     /**
@@ -297,7 +245,7 @@ final class InvoiceCalculator
     }
 
     /**
-     * The invoice discount in minor units, with the sign of the items: it reduces the items total's magnitude.
+     * The invoice discount in minor units. It reduces the magnitude of the net items total and takes its sign.
      *
      * @param  array<int, ItemAmounts>  $amounts  Items before tax (gross in tax-inclusive mode).
      *
@@ -311,38 +259,18 @@ final class InvoiceCalculator
             return 0;
         }
 
-        $sign = $this->itemsSignOf($amounts);
+        $net = $this->sumOf($amounts);
+        $magnitude = $this->discountOn($invoice, $discount, abs($net));
 
-        if ($sign === 0) {
-            return $this->mixedItemsDiscountOf($invoice, $discount, $amounts);
-        }
-
-        $itemsMagnitude = abs($this->sumOf($amounts));
-        $magnitude = $this->discountOn($invoice, $discount, $itemsMagnitude);
-
-        if ($magnitude > $itemsMagnitude) {
+        if ($magnitude > abs($net)) {
             throw ConflictingAdjustmentException::discountExceedsItems();
         }
 
-        return $sign * $magnitude;
-    }
-
-    /**
-     * Positive and credit items together: the discount is taken from the net items total and may not exceed the positive items.
-     *
-     * @param  array<int, ItemAmounts>  $amounts
-     *
-     * @throws ConflictingAdjustmentException
-     */
-    private function mixedItemsDiscountOf(Invoice $invoice, float $discount, array $amounts): int
-    {
-        $result = $this->discountOn($invoice, $discount, $this->sumOf($amounts));
-
-        if ($result > array_sum($this->positiveAmountsOf($amounts))) {
-            throw ConflictingAdjustmentException::discountExceedsItems();
+        if ($net < 0) {
+            return -$magnitude;
         }
 
-        return $result;
+        return $magnitude;
     }
 
     /**

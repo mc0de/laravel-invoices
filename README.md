@@ -259,7 +259,7 @@ Discounts and taxes are entered as magnitudes and checked when calculating; a br
 - An item discount can never be larger than the item, and an invoice discount never larger than the items total.
 - In tax-included mode a fixed tax is part of the gross amount, so it can never be larger than that amount.
 
-For a credit note, enter negative prices (`pricePerUnit(-100)`). Discounts and fixed taxes then apply with the sign of the amount they adjust: on an item of −100, `discount(10)` gives −90 and `tax(21)` gives −21, and `discountByPercent(10)` on an invoice of −100 at 21% gives a taxable amount of −90.00, taxes of −18.90 and a total of −108.90. A credit note's discount figures are negative too. When an invoice mixes positive and negative items, an invoice discount is taken from the net items total, shared only across the positive items, and can never exceed them.
+For a credit note, enter negative prices (`pricePerUnit(-100)`). Discounts and fixed taxes then apply with the sign of the amount they adjust: on an item of −100, `discount(10)` gives −90 and `tax(21)` gives −21, and `discountByPercent(10)` on an invoice of −100 at 21% gives a taxable amount of −90.00, taxes of −18.90 and a total of −108.90. A credit note's discount figures are negative too. When an invoice mixes positive and negative items, an invoice discount reduces the net items total and takes its sign: it is shared across the items on the side of the net (the returned items when the net is a credit, so their taxes shrink with it) and can never exceed the net. For example, +10.00 and −100.00 at 21% with `discountByPercent(10)` give a discount of −9.00, a taxable amount of −81.00, taxes of −17.01 and a total of −98.01.
 
 ### Tax-included prices
 

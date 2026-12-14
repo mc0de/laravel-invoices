@@ -1,5 +1,6 @@
 <?php
 
+use Mc0de\Invoices\Exceptions\ConflictingAdjustmentException;
 use Mc0de\Invoices\Invoice;
 
 it('takes a percentage invoice discount off the magnitude of a credit note with item taxes', function (float $price, bool $pricesIncludeTax, int $discount) {
@@ -128,3 +129,61 @@ it('takes a percentage item discount off the magnitude of a credit item', functi
 
     expectInvoiceAddsUp($invoice);
 })->with(['exclusive' => false, 'inclusive' => true]);
+
+it('shares an invoice discount across the credit items when mixed items net to a credit', function (bool $byPercent) {
+    $sale = item(10)->taxByPercent(21);
+    $return = item(-100)->taxByPercent(21);
+    $invoice = invoiceWith($sale, $return);
+    $byPercent ? $invoice->discountByPercent(10) : $invoice->totalDiscount(9);
+    $invoice->calculate();
+
+    expect($sale->discount_share)->toBeMinorUnits(0)
+        ->and($sale->tax)->toBeMinorUnits(210)
+        ->and($return->discount_share)->toBeMinorUnits(-900)
+        ->and($return->tax)->toBeMinorUnits(-1911)
+        ->and($invoice->total_discount)->toBeMinorUnits(-900)
+        ->and($invoice->taxable_amount)->toBeMinorUnits(-8100)
+        ->and($invoice->total_taxes)->toBeMinorUnits(-1701)
+        ->and($invoice->total_amount)->toBeMinorUnits(-9801);
+
+    expectInvoiceAddsUp($invoice);
+})->with(['percentage' => true, 'fixed' => false]);
+
+it('shares an invoice discount across the credit items of a tax-inclusive mixed credit', function () {
+    $sale = item(12.10)->taxByPercent(21);
+    $return = item(-121)->taxByPercent(21);
+    $invoice = invoiceWith($sale, $return)->pricesIncludeTax()->discountByPercent(10)->calculate();
+
+    expect($sale->tax)->toBeMinorUnits(210)
+        ->and($return->discount_share)->toBeMinorUnits(-1089)
+        ->and($return->tax)->toBeMinorUnits(-1911)
+        ->and($invoice->total_discount)->toBeMinorUnits(-1089)
+        ->and($invoice->taxable_amount)->toBeMinorUnits(-8100)
+        ->and($invoice->total_taxes)->toBeMinorUnits(-1701)
+        ->and($invoice->total_amount)->toBeMinorUnits(-9801);
+
+    expectInvoiceAddsUp($invoice);
+});
+
+it('shares an invoice discount across the sold items when mixed items net to a sale', function () {
+    $sale = item(100)->taxByPercent(21);
+    $return = item(-10)->taxByPercent(21);
+    $invoice = invoiceWith($sale, $return)->discountByPercent(10)->calculate();
+
+    expect($sale->discount_share)->toBeMinorUnits(900)
+        ->and($sale->tax)->toBeMinorUnits(1911)
+        ->and($return->discount_share)->toBeMinorUnits(0)
+        ->and($return->tax)->toBeMinorUnits(-210)
+        ->and($invoice->total_discount)->toBeMinorUnits(900)
+        ->and($invoice->taxable_amount)->toBeMinorUnits(8100)
+        ->and($invoice->total_taxes)->toBeMinorUnits(1701)
+        ->and($invoice->total_amount)->toBeMinorUnits(9801);
+
+    expectInvoiceAddsUp($invoice);
+});
+
+it('rejects an invoice discount larger than the net of mixed items', function () {
+    $invoice = invoiceWith(item(10)->taxByPercent(21), item(-100)->taxByPercent(21))->totalDiscount(91);
+
+    expect(fn () => $invoice->calculate())->toThrow(ConflictingAdjustmentException::class);
+});
