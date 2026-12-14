@@ -29,15 +29,15 @@ final class InvoiceCalculator
         $this->calculateColumns($invoice);
 
         $discount = $this->invoiceDiscountOf($invoice, $items['total']);
-        $taxableAmount = $items['total'] - $discount;
-        $tax = $this->invoiceTaxOf($invoice, $taxableAmount);
+        $itemsAfterDiscount = $items['total'] - $discount;
+        $tax = $this->invoiceTaxOf($invoice, $itemsAfterDiscount);
         $shipping = $this->toMinor($invoice->shipping_amount ?? 0.0);
         $shippingTax = $this->shippingTaxOf($invoice, $shipping);
 
         $invoice->total_discount = $this->totalDiscountOf($invoice, $discount, $items['discount']);
         $invoice->total_taxes = $this->totalTaxesOf($invoice, $tax, $items['tax'], $shippingTax);
         $invoice->tax_rate = $this->invoiceTaxRateOf($invoice);
-        $invoice->total_amount = $this->toMajor($items['total'] - $discount + $tax + $shipping + $shippingTax);
+        $invoice->total_amount = $this->toMajor($this->totalAmountOf($invoice, $itemsAfterDiscount, $tax, $shipping, $shippingTax));
         $invoice->taxable_amount = $this->taxableAmountOf($invoice);
     }
 
@@ -70,7 +70,7 @@ final class InvoiceCalculator
         foreach ($invoice->items as $item) {
             $line = $lines->amountOf($item);
             $tax = $lines->taxOf($item, $line->amount);
-            $subTotal = $line->amount + $tax;
+            $subTotal = $lines->subTotalOf($line->amount, $tax);
 
             $this->writeItemResults($item, $line, $tax, $subTotal);
 
@@ -119,7 +119,10 @@ final class InvoiceCalculator
         return $this->toMinor($discount);
     }
 
-    private function invoiceTaxOf(Invoice $invoice, int $taxableAmount): int
+    /**
+     * @param  int  $taxBase  Items total minus the invoice discount; gross in tax-inclusive mode.
+     */
+    private function invoiceTaxOf(Invoice $invoice, int $taxBase): int
     {
         $tax = $invoice->getTaxInput();
 
@@ -127,11 +130,29 @@ final class InvoiceCalculator
             return 0;
         }
 
-        if ($invoice->isTaxPercentage()) {
-            return Money::percentOf($taxableAmount, $tax);
+        if (! $invoice->isTaxPercentage()) {
+            return $this->toMinor($tax);
         }
 
-        return $this->toMinor($tax);
+        if ($invoice->arePricesTaxInclusive()) {
+            return Money::includedTaxOf($taxBase, $tax);
+        }
+
+        return Money::percentOf($taxBase, $tax);
+    }
+
+    /**
+     * Gross amounts already hold their tax, so only tax-exclusive totals add it on top.
+     *
+     * @param  int  $itemsAfterDiscount  Items total minus the invoice discount.
+     */
+    private function totalAmountOf(Invoice $invoice, int $itemsAfterDiscount, int $invoiceTax, int $shipping, int $shippingTax): int
+    {
+        if ($invoice->arePricesTaxInclusive()) {
+            return $itemsAfterDiscount + $shipping;
+        }
+
+        return $itemsAfterDiscount + $invoiceTax + $shipping + $shippingTax;
     }
 
     private function totalDiscountOf(Invoice $invoice, int $invoiceDiscount, int $itemDiscounts): ?float

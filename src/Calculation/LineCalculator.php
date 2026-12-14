@@ -49,6 +49,18 @@ final class LineCalculator
     }
 
     /**
+     * The printed line total: the gross line as entered, or the net line plus its tax.
+     */
+    public function subTotalOf(int $amount, int $tax): int
+    {
+        if ($this->pricesIncludeTax) {
+            return $amount;
+        }
+
+        return $amount + $tax;
+    }
+
+    /**
      * Unit price times quantity, rounded once.
      */
     private function lineTotalOf(InvoiceItem $item): int

@@ -3,7 +3,7 @@
 namespace Mc0de\Invoices\Calculation;
 
 /**
- * An item line in minor units, before tax.
+ * An item line in minor units, before any tax is added (gross in tax-inclusive mode).
  */
 final readonly class LineAmount
 {

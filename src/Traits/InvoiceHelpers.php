@@ -96,6 +96,18 @@ trait InvoiceHelpers
     }
 
     /**
+     * Treat every entered amount as gross: item prices, fixed discounts, fixed taxes and shipping include tax.
+     *
+     * @return $this
+     */
+    public function pricesIncludeTax(bool $include = true)
+    {
+        $this->pricesIncludeTax = $include;
+
+        return $this;
+    }
+
+    /**
      * @return $this
      *
      * @throws ConflictingAdjustmentException
