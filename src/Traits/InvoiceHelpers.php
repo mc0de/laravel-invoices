@@ -25,6 +25,8 @@ trait InvoiceHelpers
 
     protected bool $pricesIncludeTax = false;
 
+    protected ?float $shippingTaxRate = null;
+
     /**
      * @return $this
      */
@@ -85,9 +87,10 @@ trait InvoiceHelpers
     /**
      * @return $this
      */
-    public function shipping(float $amount)
+    public function shipping(float $amount, ?float $taxRate = null)
     {
         $this->shipping_amount = $amount;
+        $this->shippingTaxRate = $taxRate;
 
         return $this;
     }
@@ -267,7 +270,7 @@ trait InvoiceHelpers
      */
     public function hasItemOrInvoiceTax()
     {
-        return $this->hasTax() || $this->hasItemTax;
+        return $this->hasTax() || $this->hasItemTax || $this->shippingTaxRate !== null;
     }
 
     /**
@@ -302,6 +305,14 @@ trait InvoiceHelpers
     public function isTaxPercentage(): bool
     {
         return $this->taxIsPercentage;
+    }
+
+    /**
+     * The tax rate of the shipping as entered, or null when shipping is untaxed.
+     */
+    public function getShippingTaxRate(): ?float
+    {
+        return $this->shippingTaxRate;
     }
 
     public function arePricesTaxInclusive(): bool

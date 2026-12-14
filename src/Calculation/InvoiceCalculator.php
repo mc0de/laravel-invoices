@@ -32,17 +32,13 @@ final class InvoiceCalculator
         $taxableAmount = $items['total'] - $discount;
         $tax = $this->invoiceTaxOf($invoice, $taxableAmount);
         $shipping = $this->toMinor($invoice->shipping_amount ?? 0.0);
+        $shippingTax = $this->shippingTaxOf($invoice, $shipping);
 
         $invoice->total_discount = $this->totalDiscountOf($invoice, $discount, $items['discount']);
-        $invoice->total_taxes = $this->totalTaxesOf($invoice, $tax, $items['tax']);
+        $invoice->total_taxes = $this->totalTaxesOf($invoice, $tax, $items['tax'], $shippingTax);
         $invoice->tax_rate = $this->invoiceTaxRateOf($invoice);
-        $invoice->taxable_amount = null;
-
-        if ($invoice->hasTax()) {
-            $invoice->taxable_amount = $this->toMajor($taxableAmount);
-        }
-
-        $invoice->total_amount = $this->toMajor($items['total'] - $discount + $tax + $shipping);
+        $invoice->total_amount = $this->toMajor($items['total'] - $discount + $tax + $shipping + $shippingTax);
+        $invoice->taxable_amount = $this->taxableAmountOf($invoice);
     }
 
     /**
@@ -151,17 +147,47 @@ final class InvoiceCalculator
         return null;
     }
 
-    private function totalTaxesOf(Invoice $invoice, int $invoiceTax, int $itemTaxes): ?float
+    private function totalTaxesOf(Invoice $invoice, int $invoiceTax, int $itemTaxes, int $shippingTax): ?float
     {
+        if (! $invoice->hasItemOrInvoiceTax()) {
+            return null;
+        }
+
         if ($invoice->hasTax()) {
-            return $this->toMajor($invoiceTax);
+            return $this->toMajor($invoiceTax + $shippingTax);
         }
 
-        if ($invoice->hasItemTax) {
-            return $this->toMajor($itemTaxes);
+        return $this->toMajor($itemTaxes + $shippingTax);
+    }
+
+    /**
+     * Everything net of tax, shipping included; only shown when the invoice has any tax.
+     */
+    private function taxableAmountOf(Invoice $invoice): ?float
+    {
+        if (! $invoice->hasItemOrInvoiceTax()) {
+            return null;
         }
 
-        return null;
+        return Money::toMajor(
+            $this->toMinor($invoice->total_amount) - $this->toMinor($invoice->total_taxes),
+            $this->decimals,
+        );
+    }
+
+    private function shippingTaxOf(Invoice $invoice, int $shipping): int
+    {
+        $rate = $invoice->getShippingTaxRate();
+
+        if ($rate === null) {
+            return 0;
+        }
+
+        if ($invoice->arePricesTaxInclusive()) {
+            return Money::includedTaxOf($shipping, $rate);
+        }
+
+        return Money::percentOf($shipping, $rate);
     }
 
     private function invoiceTaxRateOf(Invoice $invoice): ?float

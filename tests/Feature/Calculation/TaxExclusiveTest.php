@@ -12,7 +12,7 @@ it('adds an item rate on top of the line', function () {
         ->and($line->sub_total_price)->toBeMinorUnits(1210)
         ->and($invoice->total_taxes)->toBeMinorUnits(210)
         ->and($invoice->total_amount)->toBeMinorUnits(1210)
-        ->and($invoice->taxable_amount)->toBeNull()
+        ->and($invoice->taxable_amount)->toBeMinorUnits(1000)
         ->and($invoice->tax_rate)->toBeNull();
 
     expectInvoiceAddsUp($invoice);
