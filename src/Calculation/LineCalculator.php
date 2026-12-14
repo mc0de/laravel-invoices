@@ -55,7 +55,7 @@ final class LineCalculator
     {
         $unitPrice = Money::toMinor($item->price_per_unit, $this->decimals);
 
-        return (int) round($unitPrice * $item->quantity);
+        return Money::multiply($unitPrice, $item->quantity);
     }
 
     private function discountOf(InvoiceItem $item, int $lineTotal): int

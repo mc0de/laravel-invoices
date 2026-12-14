@@ -9,7 +9,7 @@ final class Money
      */
     public static function toMinor(float $amount, int $decimals): int
     {
-        return (int) round($amount * 10 ** $decimals);
+        return self::roundToInt($amount * 10 ** $decimals);
     }
 
     /**
@@ -21,11 +21,19 @@ final class Money
     }
 
     /**
+     * Minor units times a factor (such as a quantity), rounded to the nearest minor unit.
+     */
+    public static function multiply(int $minor, float $factor): int
+    {
+        return self::roundToInt($minor * $factor);
+    }
+
+    /**
      * Percentage of an amount, rounded to the nearest minor unit.
      */
     public static function percentOf(int $amount, float $rate): int
     {
-        return (int) round($amount * $rate / 100);
+        return self::roundToInt($amount * $rate / 100);
     }
 
     /**
@@ -33,7 +41,7 @@ final class Money
      */
     public static function includedTaxOf(int $gross, float $rate): int
     {
-        return (int) round($gross * $rate / (100 + $rate));
+        return self::roundToInt($gross * $rate / (100 + $rate));
     }
 
     /**
@@ -70,5 +78,16 @@ final class Money
         }
 
         return $shares;
+    }
+
+    /**
+     * Round half away from zero after snapping off float noise.
+     *
+     * Snapping to 6 decimals first turns products such as 90 × 0.35 = 31.499999999999996
+     * back into the exact half they represent.
+     */
+    private static function roundToInt(float $value): int
+    {
+        return (int) round(round($value, 6));
     }
 }

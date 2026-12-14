@@ -104,6 +104,19 @@ it('rounds a fractional quantity once per line', function () {
     expectInvoiceAddsUp($invoice);
 });
 
+it('rounds an exact half-cent line away from zero', function (float $price, float $quantity, int $subTotal) {
+    $line = item($price, $quantity);
+    $invoice = invoiceWith($line)->calculate();
+
+    expect($line->sub_total_price)->toBeMinorUnits($subTotal)
+        ->and($invoice->total_amount)->toBeMinorUnits($subTotal);
+
+    expectInvoiceAddsUp($invoice);
+})->with([
+    '0.10 x 1.15' => [0.10, 1.15, 12],
+    '0.90 x 0.35' => [0.90, 0.35, 32],
+]);
+
 it('gives the same result when calculated again and rendered', function () {
     $line = item(10.00)->taxByPercent(21);
     $invoice = invoiceWith($line)->calculate()->calculate()->render();

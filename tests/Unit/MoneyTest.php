@@ -30,3 +30,22 @@ it('allocates exactly with largest remainders', function (int $total, array $wei
 it('preserves weight keys when allocating', function () {
     expect(Money::allocate(10, ['a' => 1, 'b' => 1]))->toBe(['a' => 5, 'b' => 5]);
 });
+
+it('rounds exact halves away from zero despite float noise', function () {
+    expect(Money::toMinor(1.005, 2))->toBe(101)
+        ->and(Money::toMinor(0.285, 2))->toBe(29)
+        ->and(Money::percentOf(11000, 0.35))->toBe(39)
+        ->and(Money::multiply(10, 1.15))->toBe(12)
+        ->and(Money::multiply(90, 0.35))->toBe(32)
+        ->and(Money::multiply(-10, 1.15))->toBe(-12);
+});
+
+it('multiplies like exact integer arithmetic', function (float $quantity) {
+    $scaledQuantity = (int) round($quantity * 1000);
+
+    for ($price = 1; $price <= 2000; $price++) {
+        $exact = intdiv($price * $scaledQuantity + 500, 1000);
+
+        expect(Money::multiply($price, $quantity))->toBe($exact);
+    }
+})->with([0.35, 0.7, 1.15, 2.55, 0.333, 2.75]);
