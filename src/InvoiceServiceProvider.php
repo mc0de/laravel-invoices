@@ -1,6 +1,6 @@
 <?php
 
-namespace LaravelDaily\Invoices;
+namespace Mc0de\Invoices;
 
 use Illuminate\Support\ServiceProvider;
 

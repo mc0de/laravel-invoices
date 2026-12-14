@@ -1,9 +1,9 @@
 <?php
 
-namespace LaravelDaily\Invoices\Classes;
+namespace Mc0de\Invoices\Classes;
 
 use Exception;
-use LaravelDaily\Invoices\Services\PricingService;
+use Mc0de\Invoices\Services\PricingService;
 
 /**
  * Class InvoiceItem

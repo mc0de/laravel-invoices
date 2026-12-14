@@ -1,6 +1,6 @@
 <?php
 
-namespace LaravelDaily\Invoices;
+namespace Mc0de\Invoices;
 
 use Barryvdh\DomPDF\Facade\Pdf as PDF;
 use Carbon\Carbon;
@@ -8,14 +8,14 @@ use Exception;
 use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\View;
-use LaravelDaily\Invoices\Classes\InvoiceItem;
-use LaravelDaily\Invoices\Classes\Party;
-use LaravelDaily\Invoices\Contracts\PartyContract;
-use LaravelDaily\Invoices\Traits\CurrencyFormatter;
-use LaravelDaily\Invoices\Traits\DateFormatter;
-use LaravelDaily\Invoices\Traits\InvoiceHelpers;
-use LaravelDaily\Invoices\Traits\SavesFiles;
-use LaravelDaily\Invoices\Traits\SerialNumberFormatter;
+use Mc0de\Invoices\Classes\InvoiceItem;
+use Mc0de\Invoices\Classes\Party;
+use Mc0de\Invoices\Contracts\PartyContract;
+use Mc0de\Invoices\Traits\CurrencyFormatter;
+use Mc0de\Invoices\Traits\DateFormatter;
+use Mc0de\Invoices\Traits\InvoiceHelpers;
+use Mc0de\Invoices\Traits\SavesFiles;
+use Mc0de\Invoices\Traits\SerialNumberFormatter;
 
 /**
  * Class Invoices.

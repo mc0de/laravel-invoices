@@ -1,5 +1,5 @@
 {
-    "name": "laraveldaily/laravel-invoices",
+    "name": "mc0de/laravel-invoices",
     "description": "Missing invoices for Laravel",
     "license": "GPL-3.0-only",
     "authors": [
@@ -10,7 +10,7 @@
             "role": "Developer"
         }
     ],
-    "homepage": "https://github.com/LaravelDaily/laravel-invoices",
+    "homepage": "https://github.com/mc0de/laravel-invoices",
     "keywords": [
         "Laravel",
         "Invoice",
@@ -29,12 +29,12 @@
     },
     "autoload": {
         "psr-4": {
-            "LaravelDaily\\Invoices\\": "src"
+            "Mc0de\\Invoices\\": "src"
         }
     },
     "autoload-dev": {
         "psr-4": {
-            "LaravelDaily\\Invoices\\Tests\\": "tests"
+            "Mc0de\\Invoices\\Tests\\": "tests"
         }
     },
     "scripts": {
@@ -47,10 +47,10 @@
     "extra": {
         "laravel": {
             "providers": [
-                "LaravelDaily\\Invoices\\InvoiceServiceProvider"
+                "Mc0de\\Invoices\\InvoiceServiceProvider"
             ],
             "aliases": {
-                "Invoice": "LaravelDaily\\Invoices\\Facades\\Invoice"
+                "Invoice": "Mc0de\\Invoices\\Facades\\Invoice"
             }
         }
     }

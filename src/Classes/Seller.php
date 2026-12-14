@@ -1,8 +1,8 @@
 <?php
 
-namespace LaravelDaily\Invoices\Classes;
+namespace Mc0de\Invoices\Classes;
 
-use LaravelDaily\Invoices\Contracts\PartyContract;
+use Mc0de\Invoices\Contracts\PartyContract;
 
 /**
  * Class Seller

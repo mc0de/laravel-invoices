@@ -1,6 +1,6 @@
 <?php
 
-namespace LaravelDaily\Invoices\Console;
+namespace Mc0de\Invoices\Console;
 
 use Illuminate\Console\Command;
 

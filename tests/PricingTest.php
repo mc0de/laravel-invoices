@@ -1,8 +1,8 @@
 <?php
 
-namespace LaravelDaily\Invoices\Tests;
+namespace Mc0de\Invoices\Tests;
 
-use LaravelDaily\Invoices\Services\PricingService;
+use Mc0de\Invoices\Services\PricingService;
 use PHPUnit\Framework\TestCase;
 
 class PricingTest extends TestCase

@@ -1,6 +1,6 @@
 <?php
 
-namespace LaravelDaily\Invoices\Contracts;
+namespace Mc0de\Invoices\Contracts;
 
 /**
  * Interface PartyContract

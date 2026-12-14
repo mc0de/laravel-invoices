@@ -1,6 +1,6 @@
 <?php
 
-namespace LaravelDaily\Invoices\Services;
+namespace Mc0de\Invoices\Services;
 
 class PricingService
 {

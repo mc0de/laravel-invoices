@@ -1,6 +1,6 @@
 <?php
 
-namespace LaravelDaily\Invoices\Traits;
+namespace Mc0de\Invoices\Traits;
 
 use Carbon\CarbonInterface;
 

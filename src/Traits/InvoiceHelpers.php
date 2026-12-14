@@ -1,11 +1,11 @@
 <?php
 
-namespace LaravelDaily\Invoices\Traits;
+namespace Mc0de\Invoices\Traits;
 
 use Exception;
 use Illuminate\Support\Str;
-use LaravelDaily\Invoices\Contracts\PartyContract;
-use LaravelDaily\Invoices\Services\PricingService;
+use Mc0de\Invoices\Contracts\PartyContract;
+use Mc0de\Invoices\Services\PricingService;
 use Symfony\Component\HttpFoundation\File\File;
 
 /**

@@ -1,19 +1,19 @@
 ### Laravel version <= 9
 
 ```bash
-$ composer require laraveldaily/laravel-invoices:^3.3
+$ composer require mc0de/laravel-invoices:^3.3
 ```
 
 ### Laravel version <= 8
 
 ```bash
-$ composer require laraveldaily/laravel-invoices:^2.0
+$ composer require mc0de/laravel-invoices:^2.0
 ```
 
 ### Laravel version <= 7
 
 ```bash
-$ composer require laraveldaily/laravel-invoices:^1.3
+$ composer require mc0de/laravel-invoices:^1.3
 ```
 
 ### If you're using Laravel version < 5.5

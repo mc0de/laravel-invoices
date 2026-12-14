@@ -1,6 +1,6 @@
 <?php
 
-namespace LaravelDaily\Invoices\Classes;
+namespace Mc0de\Invoices\Classes;
 
 /**
  * Class Buyer
