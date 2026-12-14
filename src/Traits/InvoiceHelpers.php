@@ -8,6 +8,7 @@ use Mc0de\Invoices\Calculation\ManualTotals;
 use Mc0de\Invoices\Contracts\PartyContract;
 use Mc0de\Invoices\Exceptions\ConflictingAdjustmentException;
 use Mc0de\Invoices\Exceptions\InvalidInvoiceException;
+use Mc0de\Invoices\Exceptions\InvalidLogoException;
 use Mc0de\Invoices\Exceptions\InvoiceException;
 use Symfony\Component\HttpFoundation\File\File;
 
@@ -265,13 +266,45 @@ trait InvoiceHelpers
     }
 
     /**
+     * Get the logo as a data URI.
+     *
+     * The logo must be a local file path or an image data URI. Remote URLs are
+     * never fetched, and the path must come from the developer, not from user input.
+     *
      * @return string
+     *
+     * @throws InvalidLogoException
      */
     public function getLogo()
     {
-        $file = new File($this->logo);
+        $logo = (string) $this->logo;
 
-        return 'data:'.$file->getMimeType().';base64,'.base64_encode($file->getContent());
+        if (str_starts_with($logo, 'data:')) {
+            if (! str_starts_with($logo, 'data:image/')) {
+                throw InvalidLogoException::notAnImage($logo);
+            }
+
+            return $logo;
+        }
+
+        return $this->logoFileToDataUri($logo);
+    }
+
+    private function logoFileToDataUri(string $path): string
+    {
+        $isRemote = str_starts_with($path, 'http://') || str_starts_with($path, 'https://');
+
+        if ($isRemote || ! is_file($path)) {
+            throw InvalidLogoException::notFound($path);
+        }
+
+        $mimeType = (new File($path))->getMimeType();
+
+        if ($mimeType === null || ! str_starts_with($mimeType, 'image/')) {
+            throw InvalidLogoException::notAnImage($path);
+        }
+
+        return 'data:'.$mimeType.';base64,'.base64_encode((string) file_get_contents($path));
     }
 
     /**
