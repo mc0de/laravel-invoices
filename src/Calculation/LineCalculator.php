@@ -3,6 +3,7 @@
 namespace Mc0de\Invoices\Calculation;
 
 use Mc0de\Invoices\Classes\InvoiceItem;
+use Mc0de\Invoices\Exceptions\ConflictingAdjustmentException;
 use Mc0de\Invoices\Support\Money;
 
 /**
@@ -17,9 +18,17 @@ final class LineCalculator
 
     /**
      * The line total after the item discount, and that discount.
+     *
+     * @throws ConflictingAdjustmentException
      */
     public function amountOf(InvoiceItem $item): LineAmount
     {
+        $override = $item->getSubTotalOverride();
+
+        if ($override !== null) {
+            return $this->overriddenAmountOf($item, $override);
+        }
+
         $lineTotal = $this->lineTotalOf($item);
         $discount = $this->discountOf($item, $lineTotal);
 
@@ -58,6 +67,30 @@ final class LineCalculator
         }
 
         return $amount + $tax;
+    }
+
+    /**
+     * An overridden line is not calculated: its fixed discount and tax are already inside the override,
+     * so its amount before tax is the override, less the fixed tax when prices exclude tax.
+     *
+     * @throws ConflictingAdjustmentException
+     */
+    private function overriddenAmountOf(InvoiceItem $item, float $override): LineAmount
+    {
+        if ($item->isDiscountPercentage() || $item->isTaxPercentage()) {
+            throw ConflictingAdjustmentException::percentageOnOverriddenLine((string) $item->title);
+        }
+
+        $subTotal = Money::toMinor($override, $this->decimals);
+        $discount = Money::toMinor($item->getDiscountInput() ?? 0.0, $this->decimals);
+
+        if ($this->pricesIncludeTax) {
+            return new LineAmount($subTotal, $discount);
+        }
+
+        $tax = Money::toMinor($item->getTaxInput() ?? 0.0, $this->decimals);
+
+        return new LineAmount($subTotal - $tax, $discount);
     }
 
     /**
