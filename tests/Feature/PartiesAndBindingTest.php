@@ -24,6 +24,12 @@ it('does not leak state between resolved invoices', function () {
     expect(app('invoice')->notes)->not->toBe('x');
 });
 
+it('does not leak state between facade calls', function () {
+    InvoiceFacade::notes('x');
+
+    expect(InvoiceFacade::getFacadeRoot()->notes)->not->toBe('x');
+});
+
 it('creates items through the facade', function () {
     expect(InvoiceFacade::makeItem('a'))->toBeInstanceOf(InvoiceItem::class);
 });
