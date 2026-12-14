@@ -313,8 +313,6 @@ class Invoice
     }
 
     /**
-     * @param  HeaderUtils::DISPOSITION_*  $disposition
-     *
      * @throws Exception
      */
     protected function pdfResponse(string $disposition, bool $withLength = false): Response

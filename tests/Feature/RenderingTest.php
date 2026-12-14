@@ -1,15 +1,23 @@
 <?php
 
-it('renders the html without rendering the pdf first', function () {
-    $invoice = invoiceWith(item(100, 2));
+use Mc0de\Invoices\Exceptions\InvalidInvoiceException;
+use Mc0de\Invoices\Invoice;
 
-    expect($invoice->toHtml()->render())->toContain($invoice->formatCurrency(200));
+it('renders the html without rendering the pdf first', function () {
+    $invoice = invoiceWith(item(100), item(50));
+
+    expect($invoice->toHtml()->render())->toContain($invoice->formatCurrency(150));
+});
+
+it('validates when rendering the html', function () {
+    expect(fn () => Invoice::make()->toHtml())->toThrow(InvalidInvoiceException::class);
 });
 
 it('renders an invoice with an invalid UTF-8 note', function () {
     $invoice = invoiceWith(item(10))->notes("bad \xB1 byte");
 
-    expect(strlen($invoice->render()->output))->toBeGreaterThan(5000);
+    expect(strlen($invoice->render()->output))->toBeGreaterThan(5000)
+        ->and($invoice->toHtml()->render())->toContain('Item');
 });
 
 it('reflects setters called after a render', function () {
