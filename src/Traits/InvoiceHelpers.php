@@ -36,9 +36,9 @@ trait InvoiceHelpers
     /**
      * Totals given by the user for an invoice without calculations.
      *
-     * @var array{discount: ?float, taxableAmount: ?float, taxes: ?float, total: ?float}
+     * @var array{discount: ?float, taxableAmount: ?float, taxes: ?float, shippingTax: ?float, total: ?float}
      */
-    protected array $manualTotals = ['discount' => null, 'taxableAmount' => null, 'taxes' => null, 'total' => null];
+    protected array $manualTotals = ['discount' => null, 'taxableAmount' => null, 'taxes' => null, 'shippingTax' => null, 'total' => null];
 
     /**
      * @return $this
@@ -135,12 +135,15 @@ trait InvoiceHelpers
     /**
      * The invoice totals for an invoice without calculations; only the given figures replace stored ones.
      *
+     * @param  ?float  $discount  The invoice discount, or the sum of the item discounts when items carry one.
+     * @param  ?float  $taxes  All taxes, the shipping tax included.
+     * @param  ?float  $shippingTax  The tax on the shipping, which is entered net.
      * @return $this
      */
-    public function withTotals(?float $discount = null, ?float $taxableAmount = null, ?float $taxes = null, ?float $total = null)
+    public function withTotals(?float $discount = null, ?float $taxableAmount = null, ?float $taxes = null, ?float $total = null, ?float $shippingTax = null)
     {
         $given = array_filter(
-            ['discount' => $discount, 'taxableAmount' => $taxableAmount, 'taxes' => $taxes, 'total' => $total],
+            ['discount' => $discount, 'taxableAmount' => $taxableAmount, 'taxes' => $taxes, 'shippingTax' => $shippingTax, 'total' => $total],
             fn (?float $figure): bool => $figure !== null,
         );
 
@@ -426,7 +429,7 @@ trait InvoiceHelpers
     /**
      * The totals given with withTotals(), null where not given.
      *
-     * @return array{discount: ?float, taxableAmount: ?float, taxes: ?float, total: ?float}
+     * @return array{discount: ?float, taxableAmount: ?float, taxes: ?float, shippingTax: ?float, total: ?float}
      */
     public function getManualTotals(): array
     {

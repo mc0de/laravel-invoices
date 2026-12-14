@@ -82,7 +82,75 @@ it('names each broken figure', function (array $totals, string $message) {
         ['discount' => 3, 'taxes' => 4, 'total' => 25],
         'Invoice totals do not add up: taxes is 4, expected 3.',
     ],
+    'taxes before taxable amount' => [
+        ['discount' => 3, 'taxableAmount' => 22, 'taxes' => 4, 'total' => 25],
+        'Invoice totals do not add up: taxes is 4, expected 3.',
+    ],
+    'rounded figure' => [
+        ['discount' => 3, 'taxableAmount' => 20.996, 'taxes' => 3, 'total' => 25],
+        'Invoice totals do not add up: taxable amount is 21, expected 22.',
+    ],
 ]);
+
+it('checks item discounts against the discount without subtracting them again', function () {
+    $invoice = invoiceWith(InvoiceItem::make('Desk')->pricePerUnit(100)->discountAmount(10)->taxAmount(18.9)->total(108.9))
+        ->withoutCalculations()
+        ->withTotals(discount: 10, taxableAmount: 90, taxes: 18.9, total: 108.9);
+
+    expect($invoice->totalsAddUp())->toBeTrue()
+        ->and($invoice->total_discount)->toBeMinorUnits(1000);
+});
+
+it('names a discount that is not the sum of the item discounts', function () {
+    $invoice = invoiceWith(
+        InvoiceItem::make('Desk')->pricePerUnit(100)->discountAmount(10)->total(90),
+        InvoiceItem::make('Chair')->pricePerUnit(50)->discountAmount(5)->total(45),
+    )
+        ->withoutCalculations()
+        ->withTotals(discount: 10, total: 135);
+
+    expect($invoice->totalsAddUp())->toBeFalse()
+        ->and(messageOf(fn () => $invoice->ensureTotalsAddUp()))->toBe('Invoice totals do not add up: discount is 10, expected 15.');
+});
+
+it('adds taxed shipping to the taxes and the total', function () {
+    $invoice = invoiceWith(InvoiceItem::make('Desk')->pricePerUnit(100)->taxAmount(21)->total(121))
+        ->withoutCalculations()
+        ->shipping(10)
+        ->withTotals(taxableAmount: 110, taxes: 23.10, shippingTax: 2.10, total: 133.10);
+
+    expect($invoice->totalsAddUp())->toBeTrue()
+        ->and($invoice->getManualTotals()['shippingTax'])->toBe(2.10)
+        ->and($invoice->total_taxes)->toBeMinorUnits(2310)
+        ->and($invoice->total_amount)->toBeMinorUnits(13310);
+});
+
+it('names taxes that leave out the shipping tax', function () {
+    $invoice = invoiceWith(InvoiceItem::make('Desk')->pricePerUnit(100)->taxAmount(21)->total(121))
+        ->withoutCalculations()
+        ->shipping(10)
+        ->withTotals(taxes: 21, shippingTax: 2.10, total: 133.10);
+
+    expect(messageOf(fn () => $invoice->ensureTotalsAddUp()))->toBe('Invoice totals do not add up: taxes is 21, expected 23.1.');
+});
+
+it('checks the shipping tax of untaxed items', function () {
+    $invoice = invoiceWith(item(100)->total(100))
+        ->withoutCalculations()
+        ->shipping(10)
+        ->withTotals(taxes: 2.10, shippingTax: 2.10, total: 112.10);
+
+    expect($invoice->totalsAddUp())->toBeTrue();
+});
+
+it('names a total that leaves out the shipping tax', function () {
+    $invoice = invoiceWith(InvoiceItem::make('Desk')->pricePerUnit(100)->taxAmount(21)->total(121))
+        ->withoutCalculations()
+        ->shipping(10)
+        ->withTotals(taxes: 23.10, shippingTax: 2.10, total: 131);
+
+    expect(messageOf(fn () => $invoice->ensureTotalsAddUp()))->toBe('Invoice totals do not add up: total is 131, expected 133.1.');
+});
 
 it('requires every item total and the invoice total', function (Invoice $invoice, string $message) {
     expect(fn () => $invoice->calculate())->toThrow(InvalidInvoiceException::class, $message);
