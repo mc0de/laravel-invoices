@@ -50,10 +50,6 @@ class InvoiceServiceProvider extends ServiceProvider
      */
     public function register()
     {
-        if (! defined('INVOICES_PATH')) {
-            define('INVOICES_PATH', realpath(__DIR__.'/../'));
-        }
-
         $this->configure();
         $this->offerPublishing();
         $this->registerServices();
@@ -102,7 +98,7 @@ class InvoiceServiceProvider extends ServiceProvider
      */
     protected function registerServices()
     {
-        $this->app->singleton('invoice', function ($app) {
+        $this->app->bind('invoice', function () {
             return new Invoice;
         });
     }
