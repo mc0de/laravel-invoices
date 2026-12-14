@@ -4,6 +4,9 @@ namespace Mc0de\Invoices\Services;
 
 class PricingService
 {
+    /**
+     * @return float
+     */
     public static function applyDiscount(float $target, float $discount, int $decimals, bool $rate = false)
     {
         if ($rate) {
@@ -13,6 +16,9 @@ class PricingService
         return round($target - $discount, $decimals);
     }
 
+    /**
+     * @return float
+     */
     public static function applyTax(float $target, float $tax, int $decimals, bool $rate = false)
     {
         if ($rate) {
@@ -22,6 +28,9 @@ class PricingService
         return round($target + $tax, $decimals);
     }
 
+    /**
+     * @return float
+     */
     public static function applyQuantity(float $target, float $quantity, int $decimals)
     {
         return round($target * $quantity, $decimals);

@@ -33,6 +33,9 @@ trait InvoiceHelpers
         return $this;
     }
 
+    /**
+     * @return $this
+     */
     public function notes(string $notes)
     {
         $this->notes = $notes;
@@ -40,6 +43,9 @@ trait InvoiceHelpers
         return $this;
     }
 
+    /**
+     * @return $this
+     */
     public function logo(string $logo)
     {
         $this->logo = $logo;
@@ -166,6 +172,9 @@ trait InvoiceHelpers
         return $this;
     }
 
+    /**
+     * @return mixed
+     */
     public function getCustomData()
     {
         return $this->userDefinedData;
@@ -199,6 +208,9 @@ trait InvoiceHelpers
         return $this->getAmountInWords($this->total_amount);
     }
 
+    /**
+     * @return string
+     */
     public function getLogo()
     {
         $file = new File($this->logo);
@@ -321,6 +333,8 @@ trait InvoiceHelpers
     }
 
     /**
+     * @return void
+     *
      * @throws Exception
      */
     public function validate()

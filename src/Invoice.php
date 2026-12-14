@@ -49,7 +49,7 @@ class Invoice
     public $buyer;
 
     /**
-     * @var Collection
+     * @var Collection<int, InvoiceItem>
      */
     public $items;
 
@@ -148,10 +148,13 @@ class Invoice
      */
     protected $userDefinedData;
 
+    /**
+     * @var array<string, string>
+     */
     protected array $paperOptions;
 
     /**
-     * @var array
+     * @var array<string, mixed>
      */
     protected $options;
 
@@ -216,6 +219,7 @@ class Invoice
     }
 
     /**
+     * @param  array<string, mixed>  $attributes
      * @return Party
      */
     public static function makeParty(array $attributes = [])
@@ -242,6 +246,7 @@ class Invoice
     }
 
     /**
+     * @param  iterable<InvoiceItem>  $items
      * @return $this
      */
     public function addItems($items)
@@ -266,6 +271,7 @@ class Invoice
 
         $this->beforeRender();
 
+        /** @var view-string $template */
         $template = sprintf('invoices::templates.%s', $this->template);
         $view = View::make($template, ['invoice' => $this]);
         $html = htmlentities($view->render(), ENT_QUOTES | ENT_HTML5, 'UTF-8');
@@ -279,8 +285,12 @@ class Invoice
         return $this;
     }
 
+    /**
+     * @return \Illuminate\Contracts\View\View
+     */
     public function toHtml()
     {
+        /** @var view-string $template */
         $template = sprintf('invoices::templates.%s', $this->template);
 
         return View::make($template, ['invoice' => $this]);

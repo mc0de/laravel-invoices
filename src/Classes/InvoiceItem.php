@@ -70,6 +70,10 @@ class InvoiceItem
         $this->tax = 0.0;
     }
 
+    /**
+     * @param  string  $title
+     * @return self
+     */
     public static function make($title)
     {
         return (new self)->title($title);
@@ -262,6 +266,8 @@ class InvoiceItem
     }
 
     /**
+     * @return void
+     *
      * @throws Exception
      */
     public function validate()

@@ -10,10 +10,15 @@ use Mc0de\Invoices\Contracts\PartyContract;
 #[\AllowDynamicProperties]
 class Party implements PartyContract
 {
+    /**
+     * @var array<string, mixed>
+     */
     public $custom_fields;
 
     /**
      * Party constructor.
+     *
+     * @param  iterable<string, mixed>  $properties
      */
     public function __construct($properties)
     {
@@ -25,6 +30,7 @@ class Party implements PartyContract
     }
 
     /**
+     * @param  string  $key
      * @return mixed|null
      */
     public function __get($key)
