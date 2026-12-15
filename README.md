@@ -584,6 +584,7 @@ Almost every configuration value can be overrided dynamically by methods.
 
 Breaking changes from 4.x and earlier 5.x pre-releases:
 
+- **Package and namespace:** the package is now `mc0de/laravel-invoices` (was `laraveldaily/laravel-invoices`) and the namespace is `Mc0de\Invoices` (was `LaravelDaily\Invoices`). Replace the package with `composer remove laraveldaily/laravel-invoices && composer require mc0de/laravel-invoices:^5.0` and update your `use` statements.
 - **Exceptions:** the package throws `Mc0de\Invoices\Exceptions\*` instead of plain `\Exception`. They all extend `InvoiceException`, which extends `\Exception`, so existing `catch (Exception $e)` blocks still work. See [Exceptions](#exceptions).
 - **`PricingService` is removed.** Calculation lives in internal classes; use `calculate()` on the invoice if you need the results before rendering.
 - **Removed calculation methods:** `InvoiceItem::calculate*` and the invoice `calculate*` helpers as well as `applyColspan()` are gone. `Invoice::calculate()` stays and is idempotent.
@@ -616,6 +617,26 @@ If you discover any security related issues, please email mysticcode@gmail.com i
 ## Author
 
 - [David Lun][link-author]
+
+## History
+
+This package was previously published as [`laraveldaily/laravel-invoices`](https://packagist.org/packages/laraveldaily/laravel-invoices) (1.x–4.x).
+Since 5.0 it is maintained by its original author as `mc0de/laravel-invoices`, in agreement with LaravelDaily.
+
+Moving from the old package:
+
+```bash
+composer remove laraveldaily/laravel-invoices
+composer require mc0de/laravel-invoices:^5.0
+```
+
+Then follow [Upgrading to 5.x](#upgrading-to-5x). The namespace changes from `LaravelDaily\Invoices` to `Mc0de\Invoices`.
+
+## Thank you
+
+Many thanks to the LaravelDaily team for hosting and supporting this package for so long. It would not be where it is today without them.
+
+Thank you also to all contributors, translators and users of the earlier versions. Your issues and pull requests shaped what 5.x is now.
 
 ## License
 
