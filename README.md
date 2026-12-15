@@ -14,6 +14,81 @@ This Laravel package provides an easy to use interface to generate **Invoice PDF
 
 Invoice file can be stored, downloaded, streamed on any of the filesystems you have configured. Supports different templates and locales.
 
+## Upgrading to 5.0
+
+> [!IMPORTANT]
+> 5.0 is a major release. The package has a **new name** (`mc0de/laravel-invoices`, was `laraveldaily/laravel-invoices`), a **new namespace** (`Mc0de\Invoices`, was `LaravelDaily\Invoices`) and **new calculations** that can change printed figures by a cent. Follow the steps below in order.
+
+**Requirements:** PHP 8.3+ and Laravel 13. Still on Laravel 12 or older? Stay on [4.x](PREVIOUS.md).
+
+### Step 1: Replace the package
+
+```bash
+composer remove laraveldaily/laravel-invoices
+composer require mc0de/laravel-invoices:^5.0
+```
+
+### Step 2: Update the namespace
+
+Search and replace `LaravelDaily\Invoices` with `Mc0de\Invoices` everywhere in your app, including the published `config/invoices.php` (its `seller.class` points to `\LaravelDaily\Invoices\Classes\Seller::class`). Then check nothing is left:
+
+```bash
+grep -rn "LaravelDaily" app config resources routes tests
+```
+
+### Step 3: Update the config
+
+Your published `config/invoices.php` keeps working once the namespace is fixed. To use [tax-included prices](#tax-included-prices), add the new key (or republish with `php artisan vendor:publish --tag=invoices.config --force`):
+
+```php
+'prices_include_tax' => false,
+```
+
+The default template and translations have not changed, so published views and translations need no update.
+
+### Step 4: Replace removed APIs
+
+| Removed in 5.0 | Use instead |
+|---|---|
+| `PricingService` | `$invoice->calculate()` before rendering |
+| `InvoiceItem::calculate*()`, invoice `calculate*()` helpers, `applyColspan()` | `$invoice->calculate()` (idempotent) |
+| `overrideTotals()`, `taxableAmount()`, `totalAmount()`, `InvoiceItem::subTotalPrice()` | [Manual mode](#manual-mode): `withoutCalculations()`, `withTotals()` and item `total()` |
+| Public `$sequence`, `$filename` | `getSequence()`, `getFilename()` |
+| Public `$discount_percentage` | `getDiscountInput()` / `isDiscountPercentage()` |
+| `InvoiceItem::$tax_percentage`, `InvoiceItem::$discount_percentage` | `getTaxInput()` / `isTaxPercentage()`, `getDiscountInput()` / `isDiscountPercentage()` |
+| `INVOICES_PATH` constant | none |
+
+Manual and automatic modes never mix: mixing them throws a `ConflictingAdjustmentException`.
+
+### Step 5: Check behaviour changes
+
+These need no code change, but can change what you see or what throws.
+
+**Figures on the PDF**
+
+- **Cents may shift compared to 4.x.** Every amount is now rounded once per item, half away from zero, in integer minor units, so a total can differ by a cent from what 4.x printed. The new figures always add up.
+- **Invoice discounts with item taxes now reduce the tax.** The discount is shared across the items and taxes are worked out on the discounted amounts.
+- **"Taxable amount" row** is shown whenever the invoice has any tax (item, invoice or shipping), and it now includes shipping. Previously it only showed with an invoice tax rate.
+
+**Validation and exceptions**
+
+- **New exceptions.** The package throws `Mc0de\Invoices\Exceptions\*` instead of plain `\Exception`. They all extend `InvoiceException`, which extends `\Exception`, so existing `catch (Exception $e)` blocks still work. See [Exceptions](#exceptions).
+- **Input rules.** Negative discounts or taxes, discount percentages above 100 and discounts larger than their item or the items now throw a `ConflictingAdjustmentException`. Credit notes use negative prices, and discounts and fixed taxes follow their sign. See [Input rules and credit notes](#input-rules-and-credit-notes).
+- **A zero counts as set.** `hasTax()` and `hasDiscount()` are true for `taxByPercent(0)` or `discount(0)`, so `taxByPercent(0)` on an item plus `taxRate()` on the invoice throws a `ConflictingAdjustmentException`.
+- **`calculate()` validates first,** so a missing buyer, item title or price throws an `InvalidInvoiceException` instead of failing during the calculation.
+- **Logo:** only local paths and `data:image/` URIs are accepted; remote URLs throw an `InvalidLogoException`.
+
+**Runtime**
+
+- **The `invoice` container binding is no longer shared.** Every resolve of `app('invoice')` and every call through the `Invoice` facade gives a fresh instance, so no state or cached PDF leaks between calls. Chain calls on the instance a facade call returns (`Invoice::make()->...`) rather than making separate facade calls.
+- **`render()` no longer caches:** every call renders the PDF again from the current figures.
+- **`Seller` now extends `Party`** and fills its attributes from `invoices.seller.attributes` in its constructor.
+
+**New, opt-in**
+
+- **Taxed shipping:** `shipping($amount, taxRate: 21)`. Without a rate it stays untaxed as before.
+- **Tax-included prices:** set `prices_include_tax` in the config or call `pricesIncludeTax()`. The default `false` keeps the old behaviour.
+
 ## Features
 - Taxes - fixed or rate - for item or for invoice
 - Discounts - fixed or by percentage - for item or for invoice
@@ -36,7 +111,7 @@ Via Composer
 $ composer require mc0de/laravel-invoices:^5.0
 ```
 
-> [Older versions](PREVIOUS.md)
+> Upgrading from `laraveldaily/laravel-invoices` or 4.x? See [Upgrading to 5.0](#upgrading-to-50). [Older versions](PREVIOUS.md)
 
 After installing Laravel Invoices, publish its assets, views, translations and config using the `invoices:install` Artisan command:
 
@@ -580,30 +655,6 @@ Almost every configuration value can be overrided dynamically by methods.
 - total(float) - item total, only for manual mode (`withoutCalculations()`)
 - when($condition, callable) / unless($condition, callable) - apply changes conditionally
 
-## Upgrading to 5.x
-
-Breaking changes from 4.x and earlier 5.x pre-releases:
-
-- **Package and namespace:** the package is now `mc0de/laravel-invoices` (was `laraveldaily/laravel-invoices`) and the namespace is `Mc0de\Invoices` (was `LaravelDaily\Invoices`). Replace the package with `composer remove laraveldaily/laravel-invoices && composer require mc0de/laravel-invoices:^5.0` and update your `use` statements.
-- **Exceptions:** the package throws `Mc0de\Invoices\Exceptions\*` instead of plain `\Exception`. They all extend `InvoiceException`, which extends `\Exception`, so existing `catch (Exception $e)` blocks still work. See [Exceptions](#exceptions).
-- **`PricingService` is removed.** Calculation lives in internal classes; use `calculate()` on the invoice if you need the results before rendering.
-- **Removed calculation methods:** `InvoiceItem::calculate*` and the invoice `calculate*` helpers as well as `applyColspan()` are gone. `Invoice::calculate()` stays and is idempotent.
-- **Removed public properties:** `$sequence`, `$filename` and `$discount_percentage` are no longer public. Use `getSequence()` and `getFilename()`. `InvoiceItem::$tax_percentage` and `InvoiceItem::$discount_percentage` are removed; use `getTaxInput()` / `isTaxPercentage()` and `getDiscountInput()` / `isDiscountPercentage()`.
-- **A zero counts as set:** `hasTax()` and `hasDiscount()` are true for `taxByPercent(0)` or `discount(0)`, so `taxByPercent(0)` on an item plus `taxRate()` on the invoice throws a `ConflictingAdjustmentException`.
-- **`render()` no longer caches:** every call renders the PDF again from the current figures.
-- **Cents may shift compared to 4.x:** every amount is now rounded once per item, half away from zero, in integer minor units, so a total can differ by a cent from what 4.x printed. The new figures always add up.
-- **Input rules and credit notes:** negative discounts or taxes, discount percentages above 100 and discounts larger than their item or the items now throw a `ConflictingAdjustmentException`. Credit notes use negative prices, and discounts and fixed taxes follow their sign. See [Input rules and credit notes](#input-rules-and-credit-notes).
-- **`calculate()` validates first,** so a missing buyer, item title or price throws an `InvalidInvoiceException` instead of failing during the calculation.
-- **`INVOICES_PATH` constant is removed** from the service provider.
-- **Overrides are removed in favour of manual mode:** `overrideTotals()`, `taxableAmount()`, `totalAmount()` and `InvoiceItem::subTotalPrice()` no longer exist. Use `withoutCalculations()`, `withTotals()` and item `total()`, see [Manual mode](#manual-mode). Manual and automatic modes never mix: mixing them throws a `ConflictingAdjustmentException`.
-- **`Seller` now extends `Party`** and fills its attributes from `invoices.seller.attributes` in its constructor.
-- **`invoice` container binding is no longer shared.** Every resolve of `app('invoice')` and every call through the `Invoice` facade gives a fresh instance, so no state or cached PDF leaks between calls. Chain calls on the instance a facade call returns (`Invoice::make()->...`) rather than making separate facade calls.
-- **"Taxable amount" row:** shown whenever the invoice has any tax (item, invoice or shipping), and it now includes shipping. Previously it only showed with an invoice tax rate.
-- **Invoice discounts with item taxes now reduce the tax.** The discount is shared across the items and taxes are worked out on the discounted amounts.
-- **Shipping can be taxed:** `shipping($amount, $taxRate)`. Without a rate it stays untaxed as before.
-- **Logo:** only local paths and `data:image/` URIs are accepted, remote URLs are rejected with an `InvalidLogoException`.
-- **Tax-included prices are opt-in:** set `prices_include_tax` in the config or call `pricesIncludeTax()`. Republish your config (or add the key) if you want to use it; the default `false` keeps the old behaviour.
-
 ## Testing
 
 ``` bash
@@ -623,14 +674,7 @@ If you discover any security related issues, please email mysticcode@gmail.com i
 This package was previously published as [`laraveldaily/laravel-invoices`](https://packagist.org/packages/laraveldaily/laravel-invoices) (1.x–4.x).
 Since 5.0 it is maintained by its original author as `mc0de/laravel-invoices`, in agreement with LaravelDaily.
 
-Moving from the old package:
-
-```bash
-composer remove laraveldaily/laravel-invoices
-composer require mc0de/laravel-invoices:^5.0
-```
-
-Then follow [Upgrading to 5.x](#upgrading-to-5x). The namespace changes from `LaravelDaily\Invoices` to `Mc0de\Invoices`.
+To move from the old package, follow [Upgrading to 5.0](#upgrading-to-50).
 
 ## Thank you
 
